@@ -17,6 +17,8 @@ pub struct PhotoItem {
     pub bytes: u64,
     /// Rotasi searah jarum jam dalam derajat: 0, 90, 180, atau 270.
     pub rotation: u16,
+    /// Berapa biji (potongan foto) yang dicetak untuk foto ini di mode Otomatis.
+    pub copies: u32,
 }
 
 impl PhotoItem {
@@ -82,6 +84,7 @@ impl CetakinApp {
                         dims,
                         bytes,
                         rotation: 0,
+                        copies: 1,
                     });
                 }
                 Err(e) => {
@@ -139,6 +142,46 @@ impl CetakinApp {
 
     pub fn active_ref(&self) -> Option<PhotoRef> {
         self.photos.get(self.active_photo).map(PhotoItem::photo_ref)
+    }
+
+    /// Total biji (potongan) foto yang akan dicetak di mode Otomatis.
+    pub fn auto_total_pieces(&self) -> usize {
+        self.photos.iter().map(|p| p.copies.max(1) as usize).sum()
+    }
+
+    /// Foto untuk biji ke-`index` dalam urutan cetak mode Otomatis.
+    pub fn auto_photo_at(&self, index: usize) -> Option<PhotoRef> {
+        let mut seen = 0usize;
+        for photo in &self.photos {
+            let copies = photo.copies.max(1) as usize;
+            if index < seen + copies {
+                return Some(photo.photo_ref());
+            }
+            seen += copies;
+        }
+        None
+    }
+
+    /// Indeks foto untuk biji ke-`index` di mode Otomatis.
+    pub fn auto_photo_index_at(&self, index: usize) -> Option<usize> {
+        let mut seen = 0usize;
+        for (i, photo) in self.photos.iter().enumerate() {
+            let copies = photo.copies.max(1) as usize;
+            if index < seen + copies {
+                return Some(i);
+            }
+            seen += copies;
+        }
+        None
+    }
+
+    /// Indeks biji pertama milik foto ke-`photo_index` di mode Otomatis.
+    pub fn auto_first_piece(&self, photo_index: usize) -> usize {
+        self.photos
+            .iter()
+            .take(photo_index)
+            .map(|p| p.copies.max(1) as usize)
+            .sum()
     }
 
     pub fn active_rotation(&self) -> u16 {
@@ -200,6 +243,13 @@ impl CetakinApp {
                 let active = self.active_ref();
                 vec![active; layout.cells.len()]
             }
+            SheetMode::Auto => {
+                let capacity = layout.cells.len();
+                let start = self.preview_page.saturating_mul(capacity);
+                (0..capacity)
+                    .map(|slot| self.auto_photo_at(start + slot))
+                    .collect()
+            }
             SheetMode::Packet => layout
                 .cells
                 .iter()
@@ -235,6 +285,23 @@ impl CetakinApp {
                     vec![vec![active; layout.cells.len()]]
                 }
             }
+            SheetMode::Auto => {
+                let capacity = layout.cells.len().max(1);
+                let mut pieces: Vec<Option<PhotoRef>> = Vec::new();
+                for photo in &self.photos {
+                    for _ in 0..photo.copies.max(1) {
+                        pieces.push(Some(photo.photo_ref()));
+                    }
+                }
+                if pieces.is_empty() {
+                    vec![vec![None; capacity]]
+                } else {
+                    pieces
+                        .chunks(capacity)
+                        .map(|chunk| chunk.to_vec())
+                        .collect()
+                }
+            }
             SheetMode::Packet => {
                 let slots: Vec<Option<PhotoRef>> = layout
                     .cells
@@ -257,13 +324,18 @@ impl CetakinApp {
     }
 
     pub fn page_count(&self) -> usize {
-        if self.settings.mode == SheetMode::Single
-            && self.settings.batch_per_photo
-            && !self.photos.is_empty()
-        {
-            self.photos.len()
-        } else {
-            1
+        match self.settings.mode {
+            SheetMode::Auto => {
+                let cells = crate::layout::compute(&self.settings).cells.len();
+                if cells == 0 {
+                    return 1;
+                }
+                self.auto_total_pieces().div_ceil(cells).max(1)
+            }
+            SheetMode::Single if self.settings.batch_per_photo && !self.photos.is_empty() => {
+                self.photos.len()
+            }
+            _ => 1,
         }
     }
 

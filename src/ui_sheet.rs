@@ -28,6 +28,9 @@ impl CetakinApp {
 
     pub fn sheet_tab(&mut self, ui: &mut egui::Ui) {
         let layout = layout::compute(&self.settings);
+        if self.preview_page >= self.page_count() {
+            self.preview_page = self.page_count().saturating_sub(1);
+        }
         egui::Panel::left("cetakin-sheet-settings")
             .exact_size(362.0)
             .resizable(false)
@@ -139,21 +142,22 @@ impl CetakinApp {
             card_title(ui, theme::Icon::Photo, "Ukuran Foto");
             ui.add_space(10.0);
 
-            let mut mode = if self.settings.mode == SheetMode::Single {
-                0
-            } else {
-                1
+            let mut mode = match self.settings.mode {
+                SheetMode::Single => 0,
+                SheetMode::Auto => 1,
+                SheetMode::Packet => 2,
             };
-            theme::segmented(ui, &mut mode, &["Satuan", "Paket campuran"]);
-            self.settings.mode = if mode == 0 {
-                SheetMode::Single
-            } else {
-                SheetMode::Packet
+            theme::segmented(ui, &mut mode, &["Satuan", "Otomatis", "Manual"]);
+            self.settings.mode = match mode {
+                0 => SheetMode::Single,
+                1 => SheetMode::Auto,
+                _ => SheetMode::Packet,
             };
 
             ui.add_space(10.0);
             match self.settings.mode {
                 SheetMode::Single => self.single_photo_controls(ui, layout),
+                SheetMode::Auto => self.auto_photo_controls(ui, layout),
                 SheetMode::Packet => self.packet_controls(ui, layout),
             }
         });
@@ -302,7 +306,15 @@ impl CetakinApp {
         theme::card().show(ui, |ui| {
             card_title(ui, theme::Icon::Check, "Ringkasan Lembar");
             ui.add_space(9.0);
-            label_value(ui, "Foto di halaman", &layout.cells.len().to_string());
+            let photos_in_page = if self.settings.mode == SheetMode::Auto {
+                let capacity = layout.cells.len();
+                self.auto_total_pieces()
+                    .saturating_sub(self.preview_page.saturating_mul(capacity))
+                    .min(capacity)
+            } else {
+                layout.cells.len()
+            };
+            label_value(ui, "Foto di halaman", &photos_in_page.to_string());
             label_value(
                 ui,
                 "Kapasitas maksimum",
@@ -368,12 +380,9 @@ impl CetakinApp {
         }
     }
 
-    fn single_photo_controls(&mut self, ui: &mut egui::Ui, layout: &SheetLayout) {
-        ui.label(
-            RichText::new("Pilih ukuran")
-                .size(12.0)
-                .color(theme::muted()),
-        );
+    /// Pemilih satu ukuran foto, termasuk ukuran kustom, orientasi, dan badge DPI.
+    fn photo_size_picker(&mut self, ui: &mut egui::Ui, layout: &SheetLayout, hint: &str) {
+        ui.label(RichText::new(hint).size(12.0).color(theme::muted()));
         ui.add_space(5.0);
         let current = self.settings.photo.preset;
         let mut chosen = None;
@@ -415,7 +424,31 @@ impl CetakinApp {
                 theme::badge(ui, &format!("{dpi:.0} DPI · {label}"), color);
             }
         });
+    }
 
+    fn fit_picker(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(7.0);
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new("Isi bingkai")
+                    .size(12.0)
+                    .color(theme::muted()),
+            );
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                egui::ComboBox::from_id_salt("fit-mode")
+                    .width(170.0)
+                    .selected_text(self.settings.fit.label())
+                    .show_ui(ui, |ui| {
+                        for fit in [ImageFit::Cover, ImageFit::Contain] {
+                            ui.selectable_value(&mut self.settings.fit, fit, fit.label());
+                        }
+                    });
+            });
+        });
+    }
+
+    fn single_photo_controls(&mut self, ui: &mut egui::Ui, layout: &SheetLayout) {
+        self.photo_size_picker(ui, layout, "Pilih ukuran");
         ui.add_space(9.0);
         let mut fill = self.settings.quantity == 0;
         if ui
@@ -464,24 +497,94 @@ impl CetakinApp {
                 .color(theme::dim()),
         );
 
-        ui.add_space(7.0);
-        ui.horizontal(|ui| {
-            ui.label(
-                RichText::new("Isi bingkai")
-                    .size(12.0)
-                    .color(theme::muted()),
+        self.fit_picker(ui);
+    }
+
+    /// Mode otomatis: satu ukuran untuk seluruh lembar, jumlah mengikuti kapasitas.
+    fn auto_photo_controls(&mut self, ui: &mut egui::Ui, layout: &SheetLayout) {
+        self.photo_size_picker(ui, layout, "Pilih satu ukuran untuk seluruh lembar");
+
+        ui.add_space(8.0);
+        ui.horizontal_wrapped(|ui| {
+            theme::badge(
+                ui,
+                &format!("{} foto per lembar", layout.cells.len()),
+                theme::accent(),
             );
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                egui::ComboBox::from_id_salt("fit-mode")
-                    .width(170.0)
-                    .selected_text(self.settings.fit.label())
-                    .show_ui(ui, |ui| {
-                        for fit in [ImageFit::Cover, ImageFit::Contain] {
-                            ui.selectable_value(&mut self.settings.fit, fit, fit.label());
-                        }
-                    });
-            });
+            if !self.photos.is_empty() {
+                theme::badge(
+                    ui,
+                    &format!("{} biji", self.auto_total_pieces()),
+                    theme::blue(),
+                );
+                if self.page_count() > 1 {
+                    theme::badge(ui, &format!("{} halaman", self.page_count()), theme::blue());
+                }
+            }
         });
+        ui.label(
+            RichText::new("Semua foto yang diimpor ikut dicetak. Atur berapa biji tiap foto.")
+                .size(10.5)
+                .color(theme::dim()),
+        );
+        ui.label(
+            RichText::new("Untuk mencampur beberapa ukuran, gunakan mode Manual.")
+                .size(10.5)
+                .color(theme::dim()),
+        );
+
+        if !self.photos.is_empty() {
+            ui.add_space(9.0);
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new("Jumlah biji per foto")
+                        .size(11.0)
+                        .color(theme::muted()),
+                );
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if theme::secondary_button(ui, "Semua 1 biji").clicked() {
+                        for photo in &mut self.photos {
+                            photo.copies = 1;
+                        }
+                    }
+                });
+            });
+            ui.add_space(3.0);
+            ui.label(
+                RichText::new(
+                    "1 biji = satu foto dicetak sekali. Biji diatur otomatis ke halaman.",
+                )
+                .size(10.0)
+                .color(theme::dim()),
+            );
+            let names: Vec<String> = self.photos.iter().map(|p| p.name()).collect();
+            ScrollArea::vertical()
+                .id_salt("auto-copies")
+                .max_height(148.0)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    for (i, name) in names.iter().enumerate() {
+                        ui.horizontal(|ui| {
+                            theme::badge(ui, &format!("{}", i + 1), theme::muted());
+                            ui.label(
+                                RichText::new(short_name(name, 18))
+                                    .size(10.5)
+                                    .color(theme::text()),
+                            );
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                ui.add(
+                                    egui::DragValue::new(&mut self.photos[i].copies)
+                                        .speed(0.2)
+                                        .range(1..=100)
+                                        .suffix(" biji"),
+                                );
+                            });
+                        });
+                    }
+                });
+        }
+
+        self.fit_picker(ui);
     }
 
     fn packet_controls(&mut self, ui: &mut egui::Ui, layout: &SheetLayout) {
@@ -494,7 +597,7 @@ impl CetakinApp {
 
         ui.checkbox(
             &mut self.settings.packet_auto_fill,
-            RichText::new("Isi halaman otomatis").size(12.0),
+            RichText::new("Isi sisa halaman otomatis").size(12.0),
         );
         ui.label(
             RichText::new(
@@ -732,7 +835,7 @@ impl CetakinApp {
                     ui.add_space(9.0);
                     self.stats_strip(ui, layout);
                     ui.add_space(8.0);
-                    self.photo_strip(ui);
+                    self.photo_strip(ui, layout);
                     ui.add_space(4.0);
                 });
         });
@@ -827,10 +930,21 @@ impl CetakinApp {
             FontId::proportional(10.5),
             theme::muted(),
         );
-        if self.page_count() > 1 {
-            painter.text(
-                page.right_top() + Vec2::new(0.0, -7.0),
-                Align2::RIGHT_BOTTOM,
+        let show_page_label = !self.photos.is_empty()
+            && (self.settings.mode == SheetMode::Auto || self.page_count() > 1);
+        if show_page_label {
+            let label = if self.settings.mode == SheetMode::Auto {
+                let capacity = layout.cells.len().max(1);
+                let total = self.auto_total_pieces();
+                let start = self.preview_page.saturating_mul(capacity);
+                let filled = total.saturating_sub(start).min(capacity);
+                format!(
+                    "Halaman {} / {} · {} foto",
+                    self.preview_page + 1,
+                    self.page_count(),
+                    filled
+                )
+            } else {
                 format!(
                     "Halaman {} / {} · {}",
                     self.active_photo + 1,
@@ -839,7 +953,12 @@ impl CetakinApp {
                         .get(self.active_photo)
                         .map(|p| p.name())
                         .unwrap_or_default()
-                ),
+                )
+            };
+            painter.text(
+                page.right_top() + Vec2::new(0.0, -7.0),
+                Align2::RIGHT_BOTTOM,
+                label,
                 FontId::proportional(10.5),
                 theme::accent(),
             );
@@ -870,6 +989,10 @@ impl CetakinApp {
             )
             .shrink(0.4);
             let photo = slots.get(i).and_then(|p| p.as_ref());
+            // Slot sisa di halaman terakhir mode Otomatis dibiarkan putih.
+            if photo.is_none() && self.settings.mode == SheetMode::Auto {
+                continue;
+            }
             let texture = photo.and_then(|p| self.texture_for_rotated(&ctx, &p.path, p.rotation));
             match texture {
                 Some(tex) => {
@@ -964,13 +1087,20 @@ impl CetakinApp {
             .corner_radius(CornerRadius::same(10))
             .inner_margin(Margin::symmetric(12, 8))
             .show(ui, |ui| {
+                let photo_stat = if self.settings.mode == SheetMode::Auto {
+                    let capacity = layout.cells.len();
+                    let start = self.preview_page.saturating_mul(capacity);
+                    let filled = self.auto_total_pieces().saturating_sub(start).min(capacity);
+                    if filled < capacity {
+                        format!("{filled} / {capacity} foto")
+                    } else {
+                        format!("{filled} foto")
+                    }
+                } else {
+                    format!("{} foto", layout.cells.len())
+                };
                 ui.horizontal_wrapped(|ui| {
-                    stat_text(
-                        ui,
-                        &format!("{} foto", layout.cells.len()),
-                        theme::accent(),
-                        true,
-                    );
+                    stat_text(ui, &photo_stat, theme::accent(), true);
                     stat_sep(ui);
                     stat_text(ui, &layout.margin_label(), theme::muted(), false);
                     stat_sep(ui);
@@ -1016,7 +1146,8 @@ impl CetakinApp {
             });
     }
 
-    fn photo_strip(&mut self, ui: &mut egui::Ui) {
+    fn photo_strip(&mut self, ui: &mut egui::Ui, layout: &SheetLayout) {
+        let mut page_changed = false;
         ui.horizontal(|ui| {
             ui.label(
                 RichText::new("FOTO")
@@ -1032,7 +1163,15 @@ impl CetakinApp {
                 if !self.photos.is_empty() && theme::danger_button(ui, "Hapus aktif").clicked() {
                     self.remove_photo(self.active_photo);
                 }
-                if self.settings.batch_per_photo && self.page_count() > 1 {
+                let auto = self.settings.mode == SheetMode::Auto;
+                let show_pager = if auto {
+                    self.photos.len() > 1 && self.page_count() > 1
+                } else {
+                    self.settings.mode == SheetMode::Single
+                        && self.settings.batch_per_photo
+                        && self.photos.len() > 1
+                };
+                if show_pager {
                     if ui
                         .add(
                             egui::Button::new(RichText::new("›").size(16.0))
@@ -1040,13 +1179,34 @@ impl CetakinApp {
                         )
                         .clicked()
                     {
-                        self.active_photo = (self.active_photo + 1).min(self.photos.len() - 1);
+                        if auto {
+                            self.preview_page = (self.preview_page + 1).min(self.page_count() - 1);
+                            page_changed = true;
+                        } else {
+                            self.active_photo = (self.active_photo + 1).min(self.photos.len() - 1);
+                        }
                     }
-                    ui.label(
-                        RichText::new(format!("{} / {}", self.active_photo + 1, self.photos.len()))
+                    if auto {
+                        ui.label(
+                            RichText::new(format!(
+                                "Halaman {} / {}",
+                                self.preview_page + 1,
+                                self.page_count()
+                            ))
                             .size(11.0)
                             .color(theme::muted()),
-                    );
+                        );
+                    } else {
+                        ui.label(
+                            RichText::new(format!(
+                                "{} / {}",
+                                self.active_photo + 1,
+                                self.photos.len()
+                            ))
+                            .size(11.0)
+                            .color(theme::muted()),
+                        );
+                    }
                     if ui
                         .add(
                             egui::Button::new(RichText::new("‹").size(16.0))
@@ -1054,11 +1214,23 @@ impl CetakinApp {
                         )
                         .clicked()
                     {
-                        self.active_photo = self.active_photo.saturating_sub(1);
+                        if auto {
+                            self.preview_page = self.preview_page.saturating_sub(1);
+                            page_changed = true;
+                        } else {
+                            self.active_photo = self.active_photo.saturating_sub(1);
+                        }
                     }
                 }
             });
         });
+
+        if page_changed {
+            let capacity = layout.cells.len().max(1);
+            if let Some(idx) = self.auto_photo_index_at(self.preview_page * capacity) {
+                self.active_photo = idx;
+            }
+        }
 
         if self.photos.is_empty() {
             let (rect, response) =
@@ -1191,12 +1363,48 @@ impl CetakinApp {
                                 Color32::WHITE,
                             );
                         }
+                        if self.settings.mode == SheetMode::Auto {
+                            if let Some(copies) = self.photos.get(i).map(|p| p.copies.max(1)) {
+                                let badge = egui::Rect::from_min_size(
+                                    rect.right_bottom() + Vec2::new(-48.0, -20.0),
+                                    Vec2::new(44.0, 16.0),
+                                );
+                                ui.painter().rect_filled(
+                                    badge,
+                                    CornerRadius::same(4),
+                                    if copies > 1 {
+                                        theme::accent()
+                                    } else {
+                                        Color32::from_rgba_unmultiplied(0, 0, 0, 175)
+                                    },
+                                );
+                                ui.painter().text(
+                                    badge.center(),
+                                    Align2::CENTER_CENTER,
+                                    format!("{copies} biji"),
+                                    FontId::proportional(9.0),
+                                    if copies > 1 {
+                                        theme::on_accent()
+                                    } else {
+                                        Color32::WHITE
+                                    },
+                                );
+                            }
+                        }
                         let mut tooltip = format!(
                             "{name}\n{w} × {h} px · {}\nKlik untuk memilih · klik kanan untuk menghapus",
                             crate::image_utils::format_bytes(*bytes)
                         );
                         if *rotation != 0 {
                             tooltip.push_str(&format!("\nRotasi {}°", rotation));
+                        }
+                        if self.settings.mode == SheetMode::Auto {
+                            let copies = self
+                                .photos
+                                .get(i)
+                                .map(|p| p.copies.max(1))
+                                .unwrap_or(1);
+                            tooltip.push_str(&format!("\n{copies} biji di mode Otomatis"));
                         }
                         let response = response.on_hover_text(tooltip);
                         if response.clicked() {
@@ -1231,6 +1439,10 @@ impl CetakinApp {
 
         if let Some(i) = select {
             self.active_photo = i;
+            if self.settings.mode == SheetMode::Auto {
+                let capacity = layout.cells.len().max(1);
+                self.preview_page = self.auto_first_piece(i) / capacity;
+            }
         }
         if let Some(i) = remove {
             self.remove_photo(i);
@@ -1353,6 +1565,15 @@ fn stat_text(ui: &mut egui::Ui, text: &str, color: Color32, strong: bool) {
 
 fn stat_sep(ui: &mut egui::Ui) {
     ui.label(RichText::new("·").size(11.0).color(theme::dim()));
+}
+
+/// Nama file ringkas agar muat di panel sempit.
+fn short_name(name: &str, max: usize) -> String {
+    if name.chars().count() <= max {
+        name.to_string()
+    } else {
+        format!("{}…", name.chars().take(max).collect::<String>())
+    }
 }
 
 fn compact_button(ui: &mut egui::Ui, label: &str) -> bool {

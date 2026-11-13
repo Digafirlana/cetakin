@@ -368,6 +368,8 @@ pub struct PacketItem {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum SheetMode {
     Single,
+    /// Satu ukuran dipilih, seluruh halaman dipenuhi otomatis.
+    Auto,
     Packet,
 }
 

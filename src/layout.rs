@@ -66,6 +66,7 @@ pub fn compute(settings: &SheetSettings) -> SheetLayout {
     let layout_for = |w: f32, h: f32| -> SheetLayout {
         match settings.mode {
             SheetMode::Single => layout_single(settings, w, h),
+            SheetMode::Auto => layout_auto(settings, w, h),
             SheetMode::Packet => layout_packet(settings, w, h),
         }
     };
@@ -119,6 +120,15 @@ fn used_extent(count: usize, item: f32, gap: f32) -> f32 {
 }
 
 fn layout_single(settings: &SheetSettings, page_w: f32, page_h: f32) -> SheetLayout {
+    layout_grid(settings, page_w, page_h, settings.quantity)
+}
+
+/// Mode otomatis: seluruh halaman dipenuhi foto dengan satu ukuran yang sama.
+fn layout_auto(settings: &SheetSettings, page_w: f32, page_h: f32) -> SheetLayout {
+    layout_grid(settings, page_w, page_h, 0)
+}
+
+fn layout_grid(settings: &SheetSettings, page_w: f32, page_h: f32, quantity: u32) -> SheetLayout {
     let margins = effective_margins(settings);
     let gap = settings.gap_mm.clamp(0.0, 30.0);
     let (pw, ph) = settings.photo.mm();
@@ -129,10 +139,10 @@ fn layout_single(settings: &SheetSettings, page_w: f32, page_h: f32) -> SheetLay
     let rows = grid_count(avail_h, ph, gap);
     let capacity = cols * rows;
 
-    let wanted = if settings.quantity == 0 {
+    let wanted = if quantity == 0 {
         capacity
     } else {
-        settings.quantity as usize
+        quantity as usize
     };
     let count = wanted.min(capacity);
     let overflow = wanted.saturating_sub(capacity);
@@ -532,6 +542,20 @@ mod tests {
         s.packet[0].qty = 200;
         let l = compute(&s);
         assert!(l.overflow > 0);
+    }
+
+    #[test]
+    fn auto_mode_fills_page_with_one_size() {
+        let mut s = single(PhotoPreset::Cm3x4, PageOrientation::Portrait);
+        s.mode = SheetMode::Auto;
+        let l = compute(&s);
+        assert_eq!(l.cells.len(), 20);
+        assert_eq!(l.overflow, 0);
+
+        // Mode otomatis mengabaikan jumlah manual.
+        s.quantity = 3;
+        let l = compute(&s);
+        assert_eq!(l.cells.len(), 20);
     }
 
     #[test]

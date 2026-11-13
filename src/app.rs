@@ -66,6 +66,8 @@ pub struct CetakinApp {
     pub settings: SheetSettings,
     pub photos: Vec<PhotoItem>,
     pub active_photo: usize,
+    /// Halaman yang sedang dipratinjau pada mode Otomatis.
+    pub preview_page: usize,
     pub textures: HashMap<(PathBuf, u16), egui::TextureHandle>,
     pub texture_errors: HashSet<PathBuf>,
     pub preview_zoom: f32,
@@ -115,6 +117,7 @@ impl CetakinApp {
             settings,
             photos: Vec::new(),
             active_photo: 0,
+            preview_page: 0,
             textures: HashMap::new(),
             texture_errors: HashSet::new(),
             preview_zoom: 1.0,

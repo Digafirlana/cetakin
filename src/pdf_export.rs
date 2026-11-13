@@ -109,6 +109,10 @@ fn render_sheet_page(
     let fit = settings.fit;
 
     for (idx, cell) in layout.cells.iter().enumerate() {
+        // Slot kosong di halaman terakhir mode Otomatis dibiarkan putih.
+        if idx >= photos.len() {
+            continue;
+        }
         let photo = photos.get(idx).and_then(|p| p.as_ref());
         let Some(photo) = photo else {
             draw_missing_photo(
