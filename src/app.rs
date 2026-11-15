@@ -82,6 +82,8 @@ pub struct CetakinApp {
     pub island_hovered: bool,
     pub prefs_path: PathBuf,
     pub studio: String,
+    /// Logo brand yang ditanam di binary untuk avatar sidebar.
+    pub logo_tex: Option<egui::TextureHandle>,
     pub printers: Vec<String>,
     pub inspector: Option<PathBuf>,
     pub last_output: Vec<PathBuf>,
@@ -132,6 +134,7 @@ impl CetakinApp {
             island_hovered: false,
             prefs_path,
             studio,
+            logo_tex: load_logo_texture(&cc.egui_ctx),
             printers: Vec::new(),
             inspector: None,
             last_output: Vec::new(),
@@ -342,4 +345,14 @@ impl eframe::App for CetakinApp {
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
         theme::bg().to_normalized_gamma_f32()
     }
+}
+
+/// Muat logo brand yang ditanam di binary (`assets/icon-256.png`) sebagai tekstur.
+/// `None` membuat UI memakai fallback inisial studio.
+fn load_logo_texture(ctx: &egui::Context) -> Option<egui::TextureHandle> {
+    let bytes = include_bytes!("../assets/icon-256.png");
+    let decoded = image::load_from_memory(bytes).ok()?.to_rgba8();
+    let size = [decoded.width() as usize, decoded.height() as usize];
+    let pixels = egui::ColorImage::from_rgba_unmultiplied(size, decoded.as_raw());
+    Some(ctx.load_texture("cetakin-logo", pixels, egui::TextureOptions::LINEAR))
 }

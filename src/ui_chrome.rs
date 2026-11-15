@@ -64,7 +64,7 @@ enum HeaderAction {
 impl CetakinApp {
     // -------------------------------------------------------------- sidebar
 
-    /// Inisial studio untuk avatar sidebar (maks. 2 huruf).
+    /// Inisial studio (maks. 2 huruf) — cadangan bila tekstur logo gagal dimuat.
     fn initials(&self) -> String {
         let mut out = String::new();
         for word in self.studio.split_whitespace().take(2) {
@@ -131,15 +131,24 @@ impl CetakinApp {
             egui::pos2(rect.left() + 4.0, rect.center().y - 17.0),
             Vec2::splat(34.0),
         );
-        ui.painter()
-            .rect_filled(avatar, CornerRadius::same(10), theme::accent_soft());
-        ui.painter().text(
-            avatar.center(),
-            Align2::CENTER_CENTER,
-            self.initials(),
-            FontId::proportional(12.5),
-            theme::accent(),
-        );
+        if let Some(logo) = &self.logo_tex {
+            ui.painter().image(
+                logo.id(),
+                avatar,
+                egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                Color32::WHITE,
+            );
+        } else {
+            ui.painter()
+                .rect_filled(avatar, CornerRadius::same(10), theme::accent_soft());
+            ui.painter().text(
+                avatar.center(),
+                Align2::CENTER_CENTER,
+                self.initials(),
+                FontId::proportional(12.5),
+                theme::accent(),
+            );
+        }
         let display_name = if self.studio.trim().is_empty() {
             "Cetakin Studio".to_string()
         } else {

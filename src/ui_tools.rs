@@ -986,15 +986,24 @@ impl CetakinApp {
             ui.horizontal(|ui| {
                 let (rect, _) =
                     ui.allocate_exact_size(Vec2::splat(42.0), Sense::hover());
-                ui.painter()
-                    .rect_filled(rect, CornerRadius::same(12), theme::accent());
-                theme::icon(
-                    ui.painter(),
-                    rect.shrink(10.0),
-                    theme::Icon::Print,
-                    theme::on_accent(),
-                    1.8,
-                );
+                if let Some(logo) = &self.logo_tex {
+                    ui.painter().image(
+                        logo.id(),
+                        rect,
+                        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                        Color32::WHITE,
+                    );
+                } else {
+                    ui.painter()
+                        .rect_filled(rect, CornerRadius::same(12), theme::accent());
+                    theme::icon(
+                        ui.painter(),
+                        rect.shrink(10.0),
+                        theme::Icon::Print,
+                        theme::on_accent(),
+                        1.8,
+                    );
+                }
                 ui.vertical(|ui| {
                     ui.label(
                         RichText::new("cetakin.")

@@ -187,6 +187,41 @@ src/
 
 ---
 
+## Aset Brand
+
+Semua aset diturunkan dari `cetakin.webp` dan disimpan di `assets/`:
+
+| Berkas | Kegunaan |
+| --- | --- |
+| `assets/icon-256.png` | Ikon jendela & avatar sidebar (ditanam di binary) |
+| `assets/icon-512.png` | Ikon resolusi tinggi untuk toko aplikasi/installer |
+| `assets/cetakin.ico` | Ikon Windows multi-ukuran (16–256 px) |
+| `assets/icons/cetakin-*.png` | PNG per ukuran untuk paket Linux (`.desktop`) |
+| `assets/logo.png` | Logo bersih dengan latar transparan |
+
+`assets/cetakin.ico` siap dipakai untuk shortcut Windows, installer, atau sebagai
+ikon `cetakin.exe`. Agar ikon ikut tertanam di file `.exe`, tambahkan build script
+yang memanggil `winresource` (khusus target Windows):
+
+```rust
+// build.rs
+fn main() {
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        let mut res = winresource::WindowsResource::new();
+        res.set_icon("assets/cetakin.ico");
+        res.compile().unwrap();
+    }
+}
+```
+
+```toml
+# Cargo.toml
+[build-dependencies]
+winresource = "0.1"
+```
+
+---
+
 ## Lisensi
 
 MIT

@@ -47,8 +47,23 @@ fn main() -> eframe::Result {
     )
 }
 
-/// Ikon jendela sederhana: kotak hijau membulat dengan glyph printer.
+/// Ikon jendela: logo Cetakin dari `assets/icon-256.png` yang ditanam di binary.
 fn app_icon() -> egui::IconData {
+    const ICON_PNG: &[u8] = include_bytes!("../assets/icon-256.png");
+    if let Ok(decoded) = image::load_from_memory(ICON_PNG) {
+        let rgba = decoded.to_rgba8();
+        let (width, height) = rgba.dimensions();
+        return egui::IconData {
+            rgba: rgba.into_raw(),
+            width,
+            height,
+        };
+    }
+    fallback_icon()
+}
+
+/// Ikon cadangan bila aset logo gagal dibaca: kotak biru membulat dengan glyph printer.
+fn fallback_icon() -> egui::IconData {
     const SIZE: usize = 64;
     const RADIUS: i32 = 14;
     let accent = [10u8, 132, 255, 255];
