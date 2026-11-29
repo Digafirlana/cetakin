@@ -26,16 +26,18 @@ pub enum ConvertOp {
     DocxToPdf,
     CombinePdf,
     CompressImages,
+    ConvertImageFormat,
 }
 
 impl ConvertOp {
-    pub const ALL: [ConvertOp; 6] = [
+    pub const ALL: [ConvertOp; 7] = [
         ConvertOp::ImagesToPdf,
         ConvertOp::PdfToImages,
         ConvertOp::PdfToDocx,
         ConvertOp::DocxToPdf,
         ConvertOp::CombinePdf,
         ConvertOp::CompressImages,
+        ConvertOp::ConvertImageFormat,
     ];
 
     pub fn title(self) -> &'static str {
@@ -46,6 +48,7 @@ impl ConvertOp {
             ConvertOp::DocxToPdf => "Word ke PDF",
             ConvertOp::CombinePdf => "Combine Menjadi PDF",
             ConvertOp::CompressImages => "Kompres Gambar",
+            ConvertOp::ConvertImageFormat => "Konversi Gambar",
         }
     }
 
@@ -57,12 +60,15 @@ impl ConvertOp {
             ConvertOp::DocxToPdf => "Via LibreOffice",
             ConvertOp::CombinePdf => "Semua file jadi satu PDF",
             ConvertOp::CompressImages => "Perkecil & ganti format",
+            ConvertOp::ConvertImageFormat => "WebP, JPG, PNG, BMP",
         }
     }
 
     pub fn accepts(self, path: &Path) -> bool {
         match self {
-            ConvertOp::ImagesToPdf | ConvertOp::CompressImages => convert::is_image_file(path),
+            ConvertOp::ImagesToPdf | ConvertOp::CompressImages | ConvertOp::ConvertImageFormat => {
+                convert::is_image_file(path)
+            }
             ConvertOp::PdfToImages | ConvertOp::PdfToDocx => convert::is_pdf_file(path),
             ConvertOp::DocxToPdf => image_utils::is_docx(path),
             ConvertOp::CombinePdf => {
@@ -81,6 +87,7 @@ impl ConvertOp {
             ConvertOp::DocxToPdf => "DOCX, DOC, ODT, RTF",
             ConvertOp::CombinePdf => "Gambar, PDF, Word — bisa campur",
             ConvertOp::CompressImages => "JPG, PNG, WEBP, BMP, TIFF",
+            ConvertOp::ConvertImageFormat => "JPG, PNG, WEBP, BMP, GIF, TIFF",
         }
     }
 }
@@ -101,6 +108,9 @@ pub struct ConvertState {
     pub max_side: u32,
     pub quality: u8,
     pub format: ResizeFormat,
+    pub convert_max_side: u32,
+    pub convert_quality: u8,
+    pub convert_format: ResizeFormat,
     pub results: Vec<PathBuf>,
     pub note: String,
 }
@@ -123,6 +133,10 @@ impl ConvertState {
             max_side: 2400,
             quality: 85,
             format: ResizeFormat::Jpeg,
+            // Konversi format: default ke WebP (permintaan paling umum).
+            convert_max_side: 0,
+            convert_quality: 90,
+            convert_format: ResizeFormat::WebP,
             results: Vec::new(),
             note: String::new(),
         }
@@ -202,8 +216,11 @@ impl CetakinApp {
                     card_title(ui, theme::Icon::Convert, "Pilih Operasi");
                     ui.add_space(9.0);
                     let total = ui.available_width();
-                    let card_w = ((total - 24.0) / 3.0).max(140.0);
-                    for row in ConvertOp::ALL.chunks(3) {
+                    // 6 operasi muat 3 kolom; daftar yang lebih panjang memakai
+                    // 4 kolom agar baris terakhir tidak menyisakan satu kartu.
+                    let cols = if ConvertOp::ALL.len() > 6 { 4 } else { 3 };
+                    let card_w = ((total - 8.0 * cols as f32) / cols as f32).max(140.0);
+                    for row in ConvertOp::ALL.chunks(cols) {
                         ui.horizontal(|ui| {
                             for op in row {
                                 if op_card(ui, *op, self.convert.op == *op, card_w) {
@@ -588,9 +605,9 @@ impl CetakinApp {
                     ui.add_space(6.0);
                     ui.label(RichText::new("Format").size(11.0).color(theme::muted()));
                     let mut fmt = match self.convert.format {
-                        ResizeFormat::Jpeg => 0,
                         ResizeFormat::Png => 1,
                         ResizeFormat::WebP => 2,
+                        _ => 0,
                     };
                     theme::segmented(ui, &mut fmt, &["JPEG", "PNG", "WebP"]);
                     self.convert.format = match fmt {
@@ -598,6 +615,72 @@ impl CetakinApp {
                         2 => ResizeFormat::WebP,
                         _ => ResizeFormat::Jpeg,
                     };
+                }
+                ConvertOp::ConvertImageFormat => {
+                    ui.label(
+                        RichText::new(
+                            "Ubah format gambar tanpa mengubah nama dasar file. Pilih WebP untuk hasil paling ringkas.",
+                        )
+                        .size(11.0)
+                        .color(theme::muted()),
+                    );
+                    ui.add_space(8.0);
+                    ui.label(RichText::new("Format tujuan").size(11.0).color(theme::muted()));
+                    let labels: Vec<&str> =
+                        ResizeFormat::ALL.iter().map(|f| f.label()).collect();
+                    let mut sel = ResizeFormat::ALL
+                        .iter()
+                        .position(|f| *f == self.convert.convert_format)
+                        .unwrap_or(0);
+                    theme::segmented(ui, &mut sel, &labels);
+                    self.convert.convert_format = ResizeFormat::ALL[sel];
+
+                    ui.add_space(8.0);
+                    ui.label(
+                        RichText::new("Sisi terpanjang (px) — 0 = pertahankan ukuran asli")
+                            .size(11.0)
+                            .color(theme::muted()),
+                    );
+                    ui.add(
+                        egui::Slider::new(&mut self.convert.convert_max_side, 0..=6000)
+                            .suffix(" px"),
+                    );
+
+                    if self.convert.convert_format.uses_quality() {
+                        ui.add_space(5.0);
+                        ui.label(
+                            RichText::new("Kualitas JPEG")
+                                .size(11.0)
+                                .color(theme::muted()),
+                        );
+                        ui.add(
+                            egui::Slider::new(&mut self.convert.convert_quality, 40..=100)
+                                .suffix("%"),
+                        );
+                    }
+
+                    ui.add_space(7.0);
+                    let (dot, note, color) = match self.convert.convert_format {
+                        ResizeFormat::WebP => (
+                            theme::accent(),
+                            "WebP ditulis lossless — kualitas dan transparansi dipertahankan.",
+                            theme::muted(),
+                        ),
+                        ResizeFormat::Jpeg => (
+                            theme::yellow(),
+                            "JPEG tidak mendukung transparansi; area transparan menjadi hitam.",
+                            theme::yellow(),
+                        ),
+                        _ => (
+                            theme::accent(),
+                            "Transparansi dipertahankan bila format mendukung.",
+                            theme::muted(),
+                        ),
+                    };
+                    ui.horizontal(|ui| {
+                        theme::dot(ui, dot);
+                        ui.label(RichText::new(note).size(10.5).color(color));
+                    });
                 }
             }
         });
@@ -734,6 +817,9 @@ impl CetakinApp {
                     ConvertOp::PdfToImages => "PNG ditulis dengan akhiran -hal-01, -hal-02, dst.",
                     ConvertOp::DocxToPdf => "PDF ditulis dengan nama file Word sumber.",
                     ConvertOp::CompressImages => "Hasil diberi akhiran -kompres.",
+                    ConvertOp::ConvertImageFormat => {
+                        "Ekstensi file mengikuti format tujuan yang dipilih."
+                    }
                 })
                 .size(10.0)
                 .color(theme::dim()),
@@ -1043,6 +1129,26 @@ impl CetakinApp {
                     })
                 });
             }
+            ConvertOp::ConvertImageFormat => {
+                let output = outdir.clone();
+                let max_side = self.convert.convert_max_side;
+                let quality = self.convert.convert_quality;
+                let target = self.convert.convert_format;
+                self.start_job("Mengonversi gambar", JobTag::Convert, move |ctx| {
+                    let mut cb = {
+                        let ctx = ctx.clone();
+                        move |p: f32, m: &str| ctx.progress(p, m)
+                    };
+                    let outcome = convert::convert_image_format(
+                        &files, &output, max_side, quality, target, &mut cb,
+                    )?;
+                    Ok(JobResult {
+                        title: format!("Gambar dikonversi ke {}", target.label()),
+                        note: outcome.note,
+                        files: outcome.files,
+                    })
+                });
+            }
         }
     }
 }
@@ -1107,6 +1213,7 @@ fn op_card(ui: &mut egui::Ui, op: ConvertOp, selected: bool, width: f32) -> bool
             ConvertOp::DocxToPdf => theme::Icon::Convert,
             ConvertOp::CombinePdf => theme::Icon::Stack,
             ConvertOp::CompressImages => theme::Icon::Tools,
+            ConvertOp::ConvertImageFormat => theme::Icon::Convert,
         },
         if selected {
             theme::accent()

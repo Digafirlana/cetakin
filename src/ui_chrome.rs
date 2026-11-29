@@ -353,6 +353,17 @@ impl CetakinApp {
                             action = Some(HeaderAction::Print);
                         }
                     }
+                    Tab::Polaroid => {
+                        if theme::primary_button(ui, "Impor Foto").clicked() {
+                            action = Some(HeaderAction::Import);
+                        }
+                        if theme::secondary_button(ui, "Simpan PDF").clicked() {
+                            action = Some(HeaderAction::Export);
+                        }
+                        if theme::secondary_button(ui, "Cetak").clicked() {
+                            action = Some(HeaderAction::Print);
+                        }
+                    }
                     Tab::Convert => {
                         if theme::primary_button(ui, "Jalankan").clicked() {
                             action = Some(HeaderAction::RunConvert);
@@ -389,8 +400,20 @@ impl CetakinApp {
 
         match action {
             Some(HeaderAction::Import) => self.import_photos_dialog(),
-            Some(HeaderAction::Export) => self.export_pdf_dialog(),
-            Some(HeaderAction::Print) => self.print_now(),
+            Some(HeaderAction::Export) => {
+                if self.tab == Tab::Polaroid {
+                    self.polaroid_export_pdf_dialog();
+                } else {
+                    self.export_pdf_dialog();
+                }
+            }
+            Some(HeaderAction::Print) => {
+                if self.tab == Tab::Polaroid {
+                    self.polaroid_print_now();
+                } else {
+                    self.print_now();
+                }
+            }
             Some(HeaderAction::RunConvert) => self.run_convert(),
             Some(HeaderAction::AddConvertFiles) => self.convert.pick_files_dialog(),
             Some(HeaderAction::PickInspector) => self.pick_inspector(),

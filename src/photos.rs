@@ -19,6 +19,8 @@ pub struct PhotoItem {
     pub rotation: u16,
     /// Berapa biji (potongan foto) yang dicetak untuk foto ini di mode Otomatis.
     pub copies: u32,
+    /// Teks pita bawah khusus polaroid.
+    pub caption: String,
 }
 
 impl PhotoItem {
@@ -85,6 +87,7 @@ impl CetakinApp {
                         bytes,
                         rotation: 0,
                         copies: 1,
+                        caption: String::new(),
                     });
                 }
                 Err(e) => {

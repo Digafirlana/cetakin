@@ -7,12 +7,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::app::CetakinApp;
 use crate::model::SheetSettings;
+use crate::polaroid::PolaroidSettings;
 use crate::theme::Flavor;
 
 #[derive(Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct Prefs {
     pub sheet: SheetSettings,
+    pub polaroid: PolaroidSettings,
     pub studio: String,
     pub last_dir: Option<PathBuf>,
     /// Mode tampilan yang dipakai (Tahoe Terang / Tahoe Gelap).
@@ -25,6 +27,7 @@ impl CetakinApp {
     pub fn save_prefs(&mut self) {
         let prefs = Prefs {
             sheet: self.settings.clone(),
+            polaroid: self.polaroid.settings.clone(),
             studio: self.studio.clone(),
             last_dir: self.convert.output_dir.clone(),
             theme: crate::theme::flavor(),
@@ -47,6 +50,7 @@ impl CetakinApp {
 
     pub fn reset_settings(&mut self) {
         self.settings = SheetSettings::default();
+        self.polaroid.settings = PolaroidSettings::default();
         self.studio = String::new();
         self.preview_pan = Vec2::ZERO;
         self.preview_zoom = 1.0;

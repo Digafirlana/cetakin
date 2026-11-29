@@ -674,25 +674,52 @@ pub enum ResizeFormat {
     Jpeg,
     Png,
     WebP,
+    Bmp,
+    Tiff,
 }
 
 impl ResizeFormat {
+    pub const ALL: [ResizeFormat; 5] = [
+        ResizeFormat::WebP,
+        ResizeFormat::Jpeg,
+        ResizeFormat::Png,
+        ResizeFormat::Bmp,
+        ResizeFormat::Tiff,
+    ];
+
     pub fn ext(self) -> &'static str {
         match self {
             ResizeFormat::Jpeg => "jpg",
             ResizeFormat::Png => "png",
             ResizeFormat::WebP => "webp",
+            ResizeFormat::Bmp => "bmp",
+            ResizeFormat::Tiff => "tiff",
         }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            ResizeFormat::Jpeg => "JPEG",
+            ResizeFormat::Png => "PNG",
+            ResizeFormat::WebP => "WebP",
+            ResizeFormat::Bmp => "BMP",
+            ResizeFormat::Tiff => "TIFF",
+        }
+    }
+
+    /// `true` bila format tujuan memakai slider kualitas.
+    pub fn uses_quality(self) -> bool {
+        matches!(self, ResizeFormat::Jpeg)
     }
 }
 
-/// Kompres & ubah ukuran banyak gambar sekaligus.
-pub fn compress_images(
+fn process_images(
     inputs: &[PathBuf],
     output_dir: &Path,
     max_side_px: u32,
     quality: u8,
     format: ResizeFormat,
+    suffix: &str,
     progress: &mut dyn FnMut(f32, &str),
 ) -> Result<ConvertOutcome, String> {
     fs::create_dir_all(output_dir).map_err(|e| format!("Gagal membuat folder output: {e}"))?;
@@ -719,14 +746,71 @@ pub fn compress_images(
             .file_stem()
             .and_then(OsStr::to_str)
             .unwrap_or("gambar");
-        let dest = unique_destination(output_dir.join(format!("{stem}-kompres.{}", format.ext())));
+        let dest = unique_destination(output_dir.join(format!("{stem}{suffix}.{}", format.ext())));
         save_image(&img, &dest, quality)?;
         files.push(dest);
     }
     progress(1.0, "Selesai");
     Ok(ConvertOutcome {
         files,
+        note: String::new(),
+    })
+}
+
+/// Kompres & ubah ukuran banyak gambar sekaligus.
+pub fn compress_images(
+    inputs: &[PathBuf],
+    output_dir: &Path,
+    max_side_px: u32,
+    quality: u8,
+    format: ResizeFormat,
+    progress: &mut dyn FnMut(f32, &str),
+) -> Result<ConvertOutcome, String> {
+    let outcome = process_images(
+        inputs,
+        output_dir,
+        max_side_px,
+        quality,
+        format,
+        "-kompres",
+        progress,
+    )?;
+    Ok(ConvertOutcome {
+        files: outcome.files,
         note: format!("{} gambar diproses. Kualitas {}%.", inputs.len(), quality),
+    })
+}
+
+/// Konversi format gambar tanpa mengubah nama dasar file.
+/// `max_side_px = 0` mempertahankan dimensi asli.
+pub fn convert_image_format(
+    inputs: &[PathBuf],
+    output_dir: &Path,
+    max_side_px: u32,
+    quality: u8,
+    format: ResizeFormat,
+    progress: &mut dyn FnMut(f32, &str),
+) -> Result<ConvertOutcome, String> {
+    let outcome = process_images(
+        inputs,
+        output_dir,
+        max_side_px,
+        quality,
+        format,
+        "",
+        progress,
+    )?;
+    let note = if format == ResizeFormat::WebP {
+        format!(
+            "{} gambar dikonversi ke WebP (lossless, transparansi dipertahankan).",
+            inputs.len()
+        )
+    } else {
+        format!("{} gambar dikonversi ke {}.", inputs.len(), format.label())
+    };
+    Ok(ConvertOutcome {
+        files: outcome.files,
+        note,
     })
 }
 
@@ -824,6 +908,29 @@ mod tests {
         let second = unique_destination(dir.join("hasil.png"));
         assert_ne!(first, second);
         assert!(second.to_string_lossy().contains("hasil-2"));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn converts_images_to_webp() {
+        let dir = unique_work_dir("test-webp");
+        let src = dir.join("contoh.png");
+        image::RgbImage::from_pixel(100, 50, image::Rgb([20, 40, 60]))
+            .save(&src)
+            .unwrap();
+        let outdir = dir.join("out");
+
+        let outcome =
+            convert_image_format(&[src], &outdir, 40, 90, ResizeFormat::WebP, &mut |_, _| {})
+                .unwrap();
+
+        assert_eq!(outcome.files.len(), 1);
+        let out = &outcome.files[0];
+        assert_eq!(out.file_name().and_then(OsStr::to_str), Some("contoh.webp"));
+        let bytes = fs::read(out).unwrap();
+        assert_eq!(&bytes[0..4], b"RIFF");
+        assert_eq!(&bytes[8..12], b"WEBP");
+        assert_eq!(image::image_dimensions(out).unwrap(), (40, 20));
         let _ = fs::remove_dir_all(dir);
     }
 

@@ -11,6 +11,7 @@ use crate::model::SheetSettings;
 use crate::prefs::Prefs;
 use crate::theme;
 use crate::ui_convert::ConvertState;
+use crate::ui_polaroid::PolaroidState;
 use crate::util::prefs_path;
 
 pub use crate::jobs::{HistoryEntry, JobResult, JobTag, ToastKind};
@@ -25,6 +26,7 @@ pub enum Tab {
     Home,
     History,
     Sheet,
+    Polaroid,
     Scan,
     Convert,
     Tools,
@@ -37,6 +39,7 @@ impl Tab {
             Tab::Home => "Beranda",
             Tab::History => "Riwayat",
             Tab::Sheet => "Cetak Foto",
+            Tab::Polaroid => "Cetak Polaroid",
             Tab::Scan => "Pemindai Dokumen",
             Tab::Convert => "Konversi Dokumen",
             Tab::Tools => "Alat & Diagnostik",
@@ -49,6 +52,7 @@ impl Tab {
             Tab::Home => "Selamat datang di Cetakin  pilih fitur atau impor file untuk memulai.",
             Tab::History => "Semua hasil cetak, simpan, konversi, dan pindai dalam sesi ini.",
             Tab::Sheet => "Susun pas foto di kertas, atur margin, lalu cetak.",
+            Tab::Polaroid => "Cetak foto bergaya polaroid dengan bingkai dan teks di pita bawah.",
             Tab::Scan => "Foto miring jadi scan rapi  koreksi perspektif & putihkan kertas.",
             Tab::Convert => "PDF, Word, dan gambar",
             Tab::Tools => "Cek kualitas foto, kapasitas kertas, dan printer.",
@@ -74,6 +78,7 @@ pub struct CetakinApp {
     pub preview_pan: Vec2,
     pub show_guides: bool,
     pub convert: ConvertState,
+    pub polaroid: PolaroidState,
     pub scan: crate::ui_scan::ScanState,
     pub tools: ToolStatus,
     pub job: Option<Job>,
@@ -100,10 +105,11 @@ impl CetakinApp {
             .ok()
             .and_then(|raw| serde_json::from_str(&raw).ok());
 
-        let (settings, studio, last_dir, flavor) = match prefs {
-            Some(p) => (p.sheet, p.studio, p.last_dir, p.theme),
+        let (settings, polaroid, studio, last_dir, flavor) = match prefs {
+            Some(p) => (p.sheet, p.polaroid, p.studio, p.last_dir, p.theme),
             None => (
                 SheetSettings::default(),
+                crate::polaroid::PolaroidSettings::default(),
                 String::new(),
                 None,
                 theme::Flavor::default(),
@@ -126,6 +132,10 @@ impl CetakinApp {
             preview_pan: Vec2::ZERO,
             show_guides: true,
             convert: ConvertState::new(last_dir),
+            polaroid: PolaroidState {
+                settings: polaroid,
+                ..PolaroidState::default()
+            },
             scan: crate::ui_scan::ScanState::default(),
             tools: ToolStatus::detect(),
             job: None,
@@ -171,12 +181,18 @@ impl CetakinApp {
         if save {
             if self.tab == Tab::Sheet {
                 self.export_pdf_dialog();
+            } else if self.tab == Tab::Polaroid {
+                self.polaroid_export_pdf_dialog();
             } else if self.tab == Tab::Scan {
                 self.scan_save_image();
             }
         }
-        if print && self.tab == Tab::Sheet {
-            self.print_now();
+        if print {
+            if self.tab == Tab::Sheet {
+                self.print_now();
+            } else if self.tab == Tab::Polaroid {
+                self.polaroid_print_now();
+            }
         }
     }
 
@@ -225,6 +241,18 @@ impl CetakinApp {
                 }
             }
             Tab::Sheet => {
+                if !images.is_empty() {
+                    self.add_photos(images);
+                }
+                if !docs.is_empty() {
+                    self.convert.add_files(docs);
+                    self.toast_info(
+                        "File dokumen diterima",
+                        "Buka tab Konversi untuk memprosesnya.",
+                    );
+                }
+            }
+            Tab::Polaroid => {
                 if !images.is_empty() {
                     self.add_photos(images);
                 }
@@ -325,6 +353,7 @@ impl eframe::App for CetakinApp {
                     Tab::Home => self.home_tab(ui),
                     Tab::History => self.history_tab(ui),
                     Tab::Sheet => self.sheet_tab(ui),
+                    Tab::Polaroid => self.polaroid_tab(ui),
                     Tab::Scan => self.scan_tab(ui),
                     Tab::Convert => self.convert_tab(ui),
                     Tab::Tools => self.tools_tab(ui),

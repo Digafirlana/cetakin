@@ -16,6 +16,7 @@ use crate::ui_common::dashed_rect;
 #[derive(Clone, Copy, PartialEq)]
 enum HomeAction {
     OpenSheet,
+    OpenPolaroid,
     OpenScan,
     OpenConvert,
     OpenTools,
@@ -66,6 +67,7 @@ impl CetakinApp {
         // Eksekusi aksi
         match action {
             Some(HomeAction::OpenSheet) => self.tab = Tab::Sheet,
+            Some(HomeAction::OpenPolaroid) => self.tab = Tab::Polaroid,
             Some(HomeAction::OpenScan) => self.tab = Tab::Scan,
             Some(HomeAction::OpenConvert) => self.tab = Tab::Convert,
             Some(HomeAction::OpenTools) => self.tab = Tab::Tools,
@@ -147,7 +149,7 @@ impl CetakinApp {
             ui.add_space(0.0); // sudah di dalam frame
 
             let avail = ui.available_width();
-            let btn_w = ((avail - 32.0) / 3.0).max(100.0);
+            let btn_w = ((avail - 32.0) / 4.0).max(100.0);
             let btn_h = 52.0;
 
             egui::Frame::new()
@@ -171,6 +173,18 @@ impl CetakinApp {
                             "Susun & cetak pas foto",
                             action,
                             HomeAction::OpenSheet,
+                        );
+
+                        // Polaroid
+                        quick_action_card(
+                            ui,
+                            Vec2::new(btn_w, btn_h),
+                            ShortcutIcon::Print,
+                            theme::blue(),
+                            "Cetak Polaroid",
+                            "Bingkai putih & teks",
+                            action,
+                            HomeAction::OpenPolaroid,
                         );
 
                         // Pemindai
@@ -219,6 +233,12 @@ impl CetakinApp {
                     ShortcutIcon::ImportPhoto,
                     theme::accent(),
                     HomeAction::ImportPhotos,
+                ),
+                (
+                    "Cetak Polaroid",
+                    ShortcutIcon::Print,
+                    theme::blue(),
+                    HomeAction::OpenPolaroid,
                 ),
                 (
                     "Scan 1 Foto",

@@ -26,7 +26,22 @@ Dibuat dengan **Rust + eframe/egui** (renderer glow/OpenGL). Berjalan di **Windo
 - Cetak langsung: Linux via `lp` (CUPS), Windows membuka PDF di penampil untuk Ctrl+P.
 - Statistik lembar: jumlah foto, margin efektif, area terpakai, estimasi DPI minimum.
 
-### 2. Pemindai Dokumen
+### 2. Cetak Polaroid
+- Bingkai polaroid dengan pita teks di bawah: **Mini (54 × 86 mm)**,
+  **Klasik (88 × 107 mm)**, **Wide (108 × 86 mm)**, dan ukuran kustom.
+- Warna bingkai **putih, hitam, atau krem**, plus opsi foto **penuhi bingkai**
+  atau **utuh tanpa potong**.
+- Teks pita bawah per foto, dengan teks bawaan sebagai cadangan
+  (mis. nama studio atau tanggal).
+- Jumlah biji per foto bisa diatur; halaman otomatis mengikuti kapasitas kertas.
+- Kertas A3/A4/A5, Letter, Legal, F4/Folio, 4R/5R/6R, dan kustom; orientasi
+  potret, mendatar, atau otomatis.
+- Margin, jarak antar polaroid, pusatkan grid, dan garis potong
+  (bingkai/guillotine) seperti lembar pas foto.
+- Pratinjau real-time dengan zoom/pan, statistik kapasitas, dan estimasi DPI.
+- Ekspor PDF 150/300/600 DPI dan cetak langsung.
+
+### 3. Pemindai Dokumen
 - **Koreksi perspektif** otomatis: foto dokumen miring dirapikan menjadi persegi.
 - Deteksi tepi kertas otomatis, dengan **4 titik sudut yang bisa digeser** manual.
 - **Pemutihan kertas** dan perataan pencahayaan, termasuk bayangan dan tint warna.
@@ -34,22 +49,25 @@ Dibuat dengan **Rust + eframe/egui** (renderer glow/OpenGL). Berjalan di **Windo
 - Rotasi 90°, pratinjau hasil real-time, simpan **PNG/JPEG/PDF**.
 - Hasil scan bisa langsung **ditambahkan ke Cetak Foto**.
 
-### 3. Konversi
+### 4. Konversi
 - **Gambar → PDF** (satu gambar per halaman).
 - **PDF → PNG** (render 150/300/600 DPI, rentang halaman opsional).
 - **PDF → Word** (teks yang bisa diedit + gambar halaman opsional).
 - **Word → PDF** (LibreOffice; fallback renderer teks bawaan).
 - **Combine menjadi PDF** — gabungkan gambar, PDF, dan Word/ODT (bisa campur) menjadi satu PDF sesuai urutan.
+- **Konversi format gambar** — ubah JPG, PNG, BMP, GIF, atau TIFF menjadi **WebP** (lossless,
+  transparansi dipertahankan), atau ke JPEG/PNG/BMP/TIFF sesuai pilihan. Ukuran bisa
+  dipertahankan atau dibatasi lewat sisi terpanjang.
 - **Kompres gambar** (resize sisi terpanjang, kualitas, JPEG/PNG/WebP).
 - Daftar file drag & drop, folder output, progress non-blocking, hasil bisa langsung dibuka.
 
-### 4. Alat & Diagnostik
+### 5. Alat & Diagnostik
 - **Inspektur kualitas foto**: dimensi, ukuran file, estimasi DPI untuk 2×3/3×4/4×6 + rekomendasi.
 - **Kalkulator kapasitas kertas**: grid & jumlah foto per lembar, tabel perbandingan cepat.
 - **Daftar printer** dan cetak PDF terakhir.
 - **Status komponen pendukung** (LibreOffice, Poppler, MuPDF, ImageMagick, CUPS).
 
-### 5. Antarmuka
+### 6. Antarmuka
 - **Dashboard modern**: latar lavender bergradasi, sidebar kartu melayang, banner sambutan,
   kartu statistik, dan permukaan putih membulat dengan bayangan lembut.
 - **Dua mode tampilan**: Terang dan Gelap bergaya macOS Tahoe, aksen biru sistem —
@@ -61,10 +79,11 @@ Dibuat dengan **Rust + eframe/egui** (renderer glow/OpenGL). Berjalan di **Windo
 - Ringkas saat berjalan, membesar saat hover/klik; error tetap terbuka sampai ditutup.
 - Animasi buka/tutup halus tanpa dependency tambahan.
 
-### 5. Pengaturan
+### 7. Pengaturan
 - **Mode tampilan** Terang / Gelap (gaya macOS Tahoe).
 - Nama studio dan footer.
 - Bawaan kertas, orientasi, ukuran foto, margin, DPI, auto-center, batch.
+- Bawaan polaroid: preset bingkai, warna, teks, margin, dan DPI.
 - Simpan/reset preferensi, lokasi file konfigurasi, hasil terakhir.
 - Panduan dependensi dan daftar shortcut.
 
@@ -135,12 +154,13 @@ CARGO_PROFILE_DEV_DEBUG=2 CARGO_PROFILE_DEV_STRIP=none cargo run
 | Tombol | Aksi |
 | --- | --- |
 | `Ctrl + O` | Impor foto |
-| `Ctrl + S` | Simpan PDF |
-| `Ctrl + P` | Cetak |
+| `Ctrl + S` | Simpan PDF (lembar foto / polaroid) |
+| `Ctrl + P` | Cetak (lembar foto / polaroid) |
 | `Esc` | Batalkan dialog konfirmasi |
 
 Drag & drop file ke jendela:
 - Tab **Cetak Foto** → gambar masuk ke daftar foto, dokumen dialihkan ke Konversi.
+- Tab **Cetak Polaroid** → gambar masuk ke daftar foto polaroid.
 - Tab **Pemindai** → gambar pertama dimuat sebagai sumber scan.
 - Tab **Konversi** → semua file didukung ditambahkan.
 - Tab **Alat** → gambar pertama dipilih sebagai objek inspeksi.
@@ -174,11 +194,13 @@ src/
   layout.rs       Mesin tata letak halaman & garis potong
   image_utils.rs  EXIF, thumbnail, DPI, crop/contain
   pdf_export.rs   Ekspor lembar foto & PDF teks
+  polaroid.rs     Bingkai, tata letak, dan ekspor PDF polaroid
   convert.rs      Konversi gambar/PDF/Word, printer, deteksi tool
   docx.rs         Penulis & pembaca DOCX
   scan.rs         Deteksi tepi, koreksi perspektif, pemutihan dokumen
   theme.rs        Palet Tahoe terang/gelap, kartu, tombol, ikon garis
   ui_sheet.rs     Tab Cetak Foto
+  ui_polaroid.rs  Tab Cetak Polaroid
   ui_history.rs   Tab Riwayat
   ui_scan.rs      Tab Pemindai Dokumen
   ui_convert.rs   Tab Konversi

@@ -226,7 +226,7 @@ pub fn export_sheet_pdf(
     save_pdf(doc, output)
 }
 
-fn save_pdf(doc: PdfDocumentReference, output: &Path) -> Result<(), String> {
+pub(crate) fn save_pdf(doc: PdfDocumentReference, output: &Path) -> Result<(), String> {
     if let Some(parent) = output.parent() {
         std::fs::create_dir_all(parent).map_err(|e| format!("Gagal membuat folder: {e}"))?;
     }
