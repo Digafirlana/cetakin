@@ -101,6 +101,9 @@ impl CetakinApp {
                         .selected_text(settings.preset.label())
                         .show_ui(ui, |ui| {
                             for preset in PolaroidPreset::ALL {
+                                if preset == PolaroidPreset::Mini {
+                                    ui.separator();
+                                }
                                 ui.selectable_value(&mut settings.preset, preset, preset.label());
                             }
                         });

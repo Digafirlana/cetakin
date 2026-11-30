@@ -27,8 +27,11 @@ Dibuat dengan **Rust + eframe/egui** (renderer glow/OpenGL). Berjalan di **Windo
 - Statistik lembar: jumlah foto, margin efektif, area terpakai, estimasi DPI minimum.
 
 ### 2. Cetak Polaroid
-- Bingkai polaroid dengan pita teks di bawah: **Mini (54 × 86 mm)**,
-  **Klasik (88 × 107 mm)**, **Wide (108 × 86 mm)**, dan ukuran kustom.
+- Bingkai polaroid dengan pita teks di bawah. Ukuran luar bisa dipilih dari
+  ukuran cetak standar: **2 × 3 cm**, **3 × 4 cm**, **4 × 6 cm**, **2R**,
+  **3R**, **4R**, **5R**, **6R**, dan **Paspor**; atau bingkai film
+  **Mini (54 × 86 mm)**, **Klasik (88 × 107 mm)**, **Wide (108 × 86 mm)**,
+  serta ukuran kustom.
 - Warna bingkai **putih, hitam, atau krem**, plus opsi foto **penuhi bingkai**
   atau **utuh tanpa potong**.
 - Teks pita bawah per foto, dengan teks bawaan sebagai cadangan

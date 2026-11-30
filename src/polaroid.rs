@@ -31,6 +31,24 @@ use crate::photos::PhotoItem;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PolaroidPreset {
+    /// Bingkai ukuran pas foto 2 × 3 cm.
+    Cm2x3,
+    /// Bingkai ukuran pas foto 3 × 4 cm.
+    Cm3x4,
+    /// Bingkai ukuran pas foto 4 × 6 cm.
+    Cm4x6,
+    /// Bingkai ukuran 2R (2,5 × 3,5 in).
+    R2,
+    /// Bingkai ukuran 3R (3,5 × 5 in).
+    R3,
+    /// Bingkai ukuran 4R (4 × 6 in).
+    R4,
+    /// Bingkai ukuran 5R (5 × 7 in).
+    R5,
+    /// Bingkai ukuran 6R (6 × 8 in).
+    R6,
+    /// Bingkai ukuran paspor (3,5 × 4,5 cm).
+    Passport,
     /// Film instax mini: 54 × 86 mm.
     Mini,
     /// Polaroid klasik: 88 × 107 mm.
@@ -41,15 +59,52 @@ pub enum PolaroidPreset {
 }
 
 impl PolaroidPreset {
-    pub const ALL: [PolaroidPreset; 4] = [
+    pub const ALL: [PolaroidPreset; 13] = [
+        PolaroidPreset::Cm2x3,
+        PolaroidPreset::Cm3x4,
+        PolaroidPreset::Cm4x6,
+        PolaroidPreset::R2,
+        PolaroidPreset::R3,
+        PolaroidPreset::R4,
+        PolaroidPreset::R5,
+        PolaroidPreset::R6,
+        PolaroidPreset::Passport,
         PolaroidPreset::Mini,
         PolaroidPreset::Classic,
         PolaroidPreset::Wide,
         PolaroidPreset::Custom,
     ];
 
+    /// Preset ukuran foto yang bisa dipakai sebagai ukuran bingkai.
+    pub fn photo_preset(self) -> Option<PhotoPreset> {
+        match self {
+            PolaroidPreset::Cm2x3 => Some(PhotoPreset::Cm2x3),
+            PolaroidPreset::Cm3x4 => Some(PhotoPreset::Cm3x4),
+            PolaroidPreset::Cm4x6 => Some(PhotoPreset::Cm4x6),
+            PolaroidPreset::R2 => Some(PhotoPreset::R2),
+            PolaroidPreset::R3 => Some(PhotoPreset::R3),
+            PolaroidPreset::R4 => Some(PhotoPreset::R4),
+            PolaroidPreset::R5 => Some(PhotoPreset::R5),
+            PolaroidPreset::R6 => Some(PhotoPreset::R6),
+            PolaroidPreset::Passport => Some(PhotoPreset::Passport),
+            PolaroidPreset::Mini
+            | PolaroidPreset::Classic
+            | PolaroidPreset::Wide
+            | PolaroidPreset::Custom => None,
+        }
+    }
+
     pub fn label(self) -> &'static str {
         match self {
+            PolaroidPreset::Cm2x3 => "2 × 3 cm",
+            PolaroidPreset::Cm3x4 => "3 × 4 cm",
+            PolaroidPreset::Cm4x6 => "4 × 6 cm",
+            PolaroidPreset::R2 => "2R  ·  2,5 × 3,5 in",
+            PolaroidPreset::R3 => "3R  ·  3,5 × 5 in",
+            PolaroidPreset::R4 => "4R  ·  4 × 6 in",
+            PolaroidPreset::R5 => "5R  ·  5 × 7 in",
+            PolaroidPreset::R6 => "6R  ·  6 × 8 in",
+            PolaroidPreset::Passport => "Paspor  ·  3,5 × 4,5 cm",
             PolaroidPreset::Mini => "Mini  ·  54 × 86 mm",
             PolaroidPreset::Classic => "Klasik  ·  88 × 107 mm",
             PolaroidPreset::Wide => "Wide  ·  108 × 86 mm",
@@ -59,6 +114,15 @@ impl PolaroidPreset {
 
     pub fn short_label(self) -> &'static str {
         match self {
+            PolaroidPreset::Cm2x3 => "2×3",
+            PolaroidPreset::Cm3x4 => "3×4",
+            PolaroidPreset::Cm4x6 => "4×6",
+            PolaroidPreset::R2 => "2R",
+            PolaroidPreset::R3 => "3R",
+            PolaroidPreset::R4 => "4R",
+            PolaroidPreset::R5 => "5R",
+            PolaroidPreset::R6 => "6R",
+            PolaroidPreset::Passport => "PASPOR",
             PolaroidPreset::Mini => "Mini",
             PolaroidPreset::Classic => "Klasik",
             PolaroidPreset::Wide => "Wide",
@@ -191,7 +255,26 @@ pub struct PolaroidFrame {
 }
 
 impl PolaroidFrame {
+    /// Bingkai polaroid dengan ukuran luar mengikuti ukuran foto standar.
+    /// Tebal bingkai dan pita bawah diskalakan dari proporsi film Mini.
+    fn from_photo(preset: PhotoPreset) -> Self {
+        let (w_mm, h_mm) = preset.base_mm();
+        let border = (w_mm * 0.06).clamp(1.0, 6.0);
+        let bottom = (h_mm * 0.20).max(border * 1.5);
+        Self {
+            w_mm,
+            h_mm,
+            image_x_mm: border,
+            image_y_mm: border,
+            image_w_mm: (w_mm - border * 2.0).max(1.0),
+            image_h_mm: (h_mm - border - bottom).max(1.0),
+        }
+    }
+
     fn from_preset(preset: PolaroidPreset) -> Self {
+        if let Some(photo) = preset.photo_preset() {
+            return Self::from_photo(photo);
+        }
         match preset {
             PolaroidPreset::Mini => Self {
                 w_mm: 54.0,
@@ -225,6 +308,8 @@ impl PolaroidFrame {
                 image_w_mm: 50.0,
                 image_h_mm: 65.0,
             },
+            // Semua preset ukuran foto sudah ditangani di atas.
+            other => Self::from_photo(other.photo_preset().unwrap_or(PhotoPreset::Cm4x6)),
         }
     }
 }
@@ -662,6 +747,32 @@ mod tests {
         assert_eq!((f.w_mm, f.h_mm), (88.0, 107.0));
         assert_eq!((f.image_w_mm, f.image_h_mm), (79.0, 79.0));
         assert!((f.bottom_mm() - 23.5).abs() < 0.001);
+    }
+
+    #[test]
+    fn photo_size_presets_become_frame_sizes() {
+        for preset in [
+            PolaroidPreset::Cm2x3,
+            PolaroidPreset::Cm3x4,
+            PolaroidPreset::Cm4x6,
+            PolaroidPreset::R2,
+            PolaroidPreset::R3,
+            PolaroidPreset::R4,
+            PolaroidPreset::R5,
+            PolaroidPreset::R6,
+            PolaroidPreset::Passport,
+        ] {
+            let s = PolaroidSettings {
+                preset,
+                ..Default::default()
+            };
+            let f = s.frame();
+            let (w, h) = preset.photo_preset().unwrap().base_mm();
+            assert_eq!((f.w_mm, f.h_mm), (w, h), "{:?}", preset);
+            assert!(f.image_w_mm < f.w_mm, "{:?}", preset);
+            assert!(f.image_h_mm < f.h_mm, "{:?}", preset);
+            assert!(f.bottom_mm() > 0.0, "{:?}", preset);
+        }
     }
 
     #[test]
