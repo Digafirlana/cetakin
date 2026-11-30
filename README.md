@@ -17,7 +17,8 @@ Dibuat dengan **Rust + eframe/egui** (renderer glow/OpenGL). Berjalan di **Windo
   tombol preset ukuran, dan tiap baris bisa diduplikat.
 - Kertas A3/A4/A5, Letter, Legal, F4/Folio, kertas 4R/5R/6R, dan kustom.
 - Orientasi potret, mendatar, atau otomatis.
-- Margin gaya Word: **Normal, Sempit, Sedang, Lebar, Tanpa, Kustom** + pusatkan grid otomatis.
+- Margin gaya Word: **Normal, Sempit, Sedang, Lebar, Tanpa, Kustom**, plus
+  ukuran cm langsung (semua sisi atau per sisi) dan pusatkan grid otomatis.
 - Jarak antar foto, garis potong (bingkai / guillotine), footer nama studio.
 - Rotasi per foto 0°/90°/180°/270°; pratinjau dan PDF mengikuti.
 - Pratinjau halaman real-time dengan zoom, pan, dan panduan margin.
@@ -39,8 +40,9 @@ Dibuat dengan **Rust + eframe/egui** (renderer glow/OpenGL). Berjalan di **Windo
 - Jumlah biji per foto bisa diatur; halaman otomatis mengikuti kapasitas kertas.
 - Kertas A3/A4/A5, Letter, Legal, F4/Folio, 4R/5R/6R, dan kustom; orientasi
   potret, mendatar, atau otomatis.
-- Margin, jarak antar polaroid, pusatkan grid, dan garis potong
-  (bingkai/guillotine) seperti lembar pas foto.
+- Ukuran margin bisa diatur langsung dalam cm (semua sisi) atau per sisi,
+  jarak antar polaroid, pusatkan grid, dan garis potong (bingkai/guillotine)
+  seperti lembar pas foto.
 - Pratinjau real-time dengan zoom/pan, statistik kapasitas, dan estimasi DPI.
 - Ekspor PDF 150/300/600 DPI dan cetak langsung.
 

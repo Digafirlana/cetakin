@@ -1033,6 +1033,7 @@ impl CetakinApp {
             label_value(ui, "Lisensi", "MIT");
             label_value(ui, "Platform", "Windows · Linux");
             label_value(ui, "Renderer", "glow / OpenGL");
+            label_value(ui, "Dibuat oleh", "DigaFirlana");
         });
     }
 

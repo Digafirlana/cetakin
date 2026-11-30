@@ -242,6 +242,27 @@ impl Margins {
     pub fn vertical(self) -> f32 {
         self.top_mm + self.bottom_mm
     }
+
+    /// Nilai margin jika keempat sisi sama (toleransi 0,01 mm).
+    pub fn uniform_mm(self) -> Option<f32> {
+        let first = self.top_mm;
+        [self.right_mm, self.bottom_mm, self.left_mm]
+            .iter()
+            .all(|value| (value - first).abs() < 0.01)
+            .then_some(first)
+    }
+
+    /// Ringkasan margin dalam cm, mis. "Kiri 2,54 · Atas 2,54 · ...".
+    pub fn label(self) -> String {
+        format!(
+            "Kiri {:.2} · Atas {:.2} · Kanan {:.2} · Bawah {:.2} cm",
+            self.left_mm / 10.0,
+            self.top_mm / 10.0,
+            self.right_mm / 10.0,
+            self.bottom_mm / 10.0,
+        )
+        .replace('.', ",")
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -395,6 +416,10 @@ pub struct SheetSettings {
     pub custom_margins: Margins,
     pub auto_center: bool,
     pub gap_mm: f32,
+    /// Sebarkan jarak antar foto secara merata agar foto mengisi seluruh area cetak
+    /// tanpa menyisakan kertas kosong di tepi kanan/bawah.
+    #[serde(default)]
+    pub justify: bool,
     pub cut_style: CutStyle,
 
     pub dpi: u32,
@@ -436,6 +461,7 @@ impl Default for SheetSettings {
             custom_margins: Margins::all(25.4),
             auto_center: true,
             gap_mm: 3.0,
+            justify: false,
             cut_style: CutStyle::Frame,
             dpi: 300,
             footer_enabled: false,
@@ -501,5 +527,25 @@ mod tests {
         assert!((MarginPreset::Normal.margins().left_mm - 25.4).abs() < 0.001);
         assert!((MarginPreset::Narrow.margins().top_mm - 12.7).abs() < 0.001);
         assert!((MarginPreset::None.margins().top_mm - 0.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn uniform_margins_detected() {
+        assert_eq!(Margins::all(12.7).uniform_mm(), Some(12.7));
+        assert!(MarginPreset::Moderate.margins().uniform_mm().is_none());
+    }
+
+    #[test]
+    fn margin_label_uses_centimeters() {
+        let margins = Margins {
+            top_mm: 16.1,
+            right_mm: 21.5,
+            bottom_mm: 16.1,
+            left_mm: 21.5,
+        };
+        assert_eq!(
+            margins.label(),
+            "Kiri 2,15 · Atas 1,61 · Kanan 2,15 · Bawah 1,61 cm"
+        );
     }
 }

@@ -15,7 +15,7 @@ use crate::model::{
 };
 use crate::pdf_export;
 use crate::theme;
-use crate::ui_common::{card_title, cover_uv, drag_cm, label_value};
+use crate::ui_common::{card_title, cover_uv, drag_cm, label_value, margin_editor};
 use crate::util::{safe_slug, temp_pdf};
 
 enum PacketRowAction {
@@ -186,31 +186,30 @@ impl CetakinApp {
                 });
             });
 
-            if self.settings.margin_preset == MarginPreset::Custom {
-                ui.add_space(8.0);
-                egui::Grid::new("custom-margins")
-                    .num_columns(2)
-                    .spacing([10.0, 6.0])
-                    .show(ui, |ui| {
-                        ui.label(RichText::new("Atas").size(11.5).color(theme::muted()));
-                        drag_cm(ui, &mut self.settings.custom_margins.top_mm, 70.0);
-                        ui.end_row();
-                        ui.label(RichText::new("Bawah").size(11.5).color(theme::muted()));
-                        drag_cm(ui, &mut self.settings.custom_margins.bottom_mm, 70.0);
-                        ui.end_row();
-                        ui.label(RichText::new("Kiri").size(11.5).color(theme::muted()));
-                        drag_cm(ui, &mut self.settings.custom_margins.left_mm, 70.0);
-                        ui.end_row();
-                        ui.label(RichText::new("Kanan").size(11.5).color(theme::muted()));
-                        drag_cm(ui, &mut self.settings.custom_margins.right_mm, 70.0);
-                        ui.end_row();
-                    });
+            let base_margins = self.settings.base_margins();
+            if let Some(edit) = margin_editor(ui, base_margins, "sheet-margin-editor") {
+                self.settings.margin_preset = if edit.is_full_bleed {
+                    MarginPreset::None
+                } else {
+                    MarginPreset::Custom
+                };
+                self.settings.custom_margins = edit.margins;
             }
 
             ui.add_space(8.0);
             ui.checkbox(
                 &mut self.settings.auto_center,
                 RichText::new("Pusatkan grid otomatis (seperti Word)").size(12.0),
+            );
+            ui.add_space(4.0);
+            ui.checkbox(
+                &mut self.settings.justify,
+                RichText::new("Regangkan ke seluruh kertas (tidak ada sisa)").size(12.0),
+            )
+            .on_hover_text(
+                "Sebarkan jarak antar foto secara merata agar foto mengisi penuh \
+                 area cetak tanpa menyisakan kertas kosong di kanan atau bawah. \
+                 Sangat berguna untuk percetakan agar tidak rugi kertas.",
             );
             ui.add_space(6.0);
 
@@ -295,9 +294,12 @@ impl CetakinApp {
 
             ui.add_space(10.0);
             ui.label(
-                RichText::new(format!("Margin efektif: {}", layout.margin_label()))
-                    .size(10.5)
-                    .color(theme::dim()),
+                RichText::new(format!(
+                    "Margin efektif (termasuk pergeseran pusat otomatis): {}",
+                    layout.margin_label()
+                ))
+                .size(10.5)
+                .color(theme::dim()),
             );
         });
 
@@ -1102,7 +1104,12 @@ impl CetakinApp {
                 ui.horizontal_wrapped(|ui| {
                     stat_text(ui, &photo_stat, theme::accent(), true);
                     stat_sep(ui);
-                    stat_text(ui, &layout.margin_label(), theme::muted(), false);
+                    stat_text(
+                        ui,
+                        &self.settings.base_margins().label(),
+                        theme::muted(),
+                        false,
+                    );
                     stat_sep(ui);
                     stat_text(
                         ui,

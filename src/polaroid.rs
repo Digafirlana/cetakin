@@ -210,6 +210,8 @@ pub struct PolaroidSettings {
     pub custom_margins: Margins,
     pub gap_mm: f32,
     pub auto_center: bool,
+    /// Sebarkan jarak antar polaroid secara merata agar mengisi penuh area cetak.
+    pub justify: bool,
     pub cut_style: CutStyle,
     pub dpi: u32,
 
@@ -235,6 +237,7 @@ impl Default for PolaroidSettings {
             custom_margins: Margins::all(12.7),
             gap_mm: 4.0,
             auto_center: true,
+            justify: false,
             cut_style: CutStyle::Frame,
             dpi: 300,
             caption_enabled: false,
@@ -362,6 +365,7 @@ impl PolaroidSettings {
             custom_margins: self.custom_margins,
             auto_center: self.auto_center,
             gap_mm: self.gap_mm,
+            justify: self.justify,
             cut_style: self.cut_style,
             dpi: self.dpi,
             footer_enabled: false,

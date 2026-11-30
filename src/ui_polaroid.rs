@@ -16,7 +16,7 @@ use crate::layout::SheetLayout;
 use crate::model::{CutStyle, ImageFit, MarginPreset, PageOrientation, PaperPreset};
 use crate::polaroid::{self, FrameColor, PolaroidPreset, PolaroidSettings};
 use crate::theme;
-use crate::ui_common::{card_title, cover_uv, drag_cm};
+use crate::ui_common::{card_title, cover_uv, drag_cm, margin_editor};
 use crate::util::{safe_slug, temp_pdf};
 
 pub struct PolaroidState {
@@ -282,31 +282,31 @@ impl CetakinApp {
                 });
             });
 
-            if settings.margin_preset == MarginPreset::Custom {
-                ui.add_space(8.0);
-                egui::Grid::new("polaroid-custom-margins")
-                    .num_columns(2)
-                    .spacing([10.0, 6.0])
-                    .show(ui, |ui| {
-                        ui.label(RichText::new("Atas").size(11.5).color(theme::muted()));
-                        drag_cm(ui, &mut settings.custom_margins.top_mm, 70.0);
-                        ui.end_row();
-                        ui.label(RichText::new("Bawah").size(11.5).color(theme::muted()));
-                        drag_cm(ui, &mut settings.custom_margins.bottom_mm, 70.0);
-                        ui.end_row();
-                        ui.label(RichText::new("Kiri").size(11.5).color(theme::muted()));
-                        drag_cm(ui, &mut settings.custom_margins.left_mm, 70.0);
-                        ui.end_row();
-                        ui.label(RichText::new("Kanan").size(11.5).color(theme::muted()));
-                        drag_cm(ui, &mut settings.custom_margins.right_mm, 70.0);
-                        ui.end_row();
-                    });
+            // Margin kertas: cepat untuk semua sisi, lalu bisa diatur per sisi.
+            let base_margins = settings.sheet_settings().base_margins();
+            if let Some(edit) = margin_editor(ui, base_margins, "polaroid-margin-editor") {
+                settings.margin_preset = if edit.is_full_bleed {
+                    MarginPreset::None
+                } else {
+                    MarginPreset::Custom
+                };
+                settings.custom_margins = edit.margins;
             }
 
             ui.add_space(8.0);
             ui.checkbox(
                 &mut settings.auto_center,
                 RichText::new("Pusatkan grid otomatis").size(12.0),
+            );
+            ui.add_space(4.0);
+            ui.checkbox(
+                &mut settings.justify,
+                RichText::new("Regangkan ke seluruh kertas (tidak ada sisa)").size(12.0),
+            )
+            .on_hover_text(
+                "Sebarkan jarak antar polaroid secara merata agar mengisi penuh \
+                 area cetak tanpa menyisakan kertas putih di kanan atau bawah. \
+                 Sangat berguna untuk digital printing agar tidak rugi kertas.",
             );
 
             ui.add_space(6.0);
@@ -741,6 +741,12 @@ impl CetakinApp {
         let capacity = layout.cells.len();
         let start = self.polaroid.preview_page.saturating_mul(capacity.max(1));
         let filled = total.saturating_sub(start).min(capacity);
+        let margin_label = self
+            .polaroid
+            .settings
+            .sheet_settings()
+            .base_margins()
+            .label();
 
         egui::Frame::new()
             .fill(theme::input())
@@ -755,7 +761,7 @@ impl CetakinApp {
                         true,
                     );
                     stat_sep(ui);
-                    stat_text(ui, &layout.margin_label(), theme::muted(), false);
+                    stat_text(ui, &margin_label, theme::muted(), false);
                     stat_sep(ui);
                     stat_text(
                         ui,

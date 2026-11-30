@@ -47,14 +47,7 @@ pub struct SheetLayout {
 impl SheetLayout {
     /// Sisa margin di kanan/bawah bila grid tidak mengisi penuh area cetak.
     pub fn margin_label(&self) -> String {
-        format!(
-            "Kiri {:.2} · Atas {:.2} · Kanan {:.2} · Bawah {:.2} cm",
-            self.margins.left_mm / 10.0,
-            self.margins.top_mm / 10.0,
-            self.margins.right_mm / 10.0,
-            self.margins.bottom_mm / 10.0,
-        )
-        .replace('.', ",")
+        self.margins.label()
     }
 }
 
@@ -156,37 +149,59 @@ fn layout_grid(settings: &SheetSettings, page_w: f32, page_h: f32, quantity: u32
     let used_w = used_extent(used_cols, pw, gap);
     let used_h = used_extent(used_rows, ph, gap);
 
-    let start_x = if settings.auto_center {
-        let centered = margins.left_mm + (avail_w - used_w) / 2.0;
-        if used_w > avail_w {
-            (page_w - used_w) / 2.0
+    // Mode justify: sebarkan gap secara merata sehingga foto mengisi penuh
+    // SELURUH kertas (bukan hanya area cetak) — tidak ada sisa kertas sama sekali.
+    let (gap_x, gap_y, start_x, start_y, final_w, final_h) = if settings.justify && count > 0 {
+        // Gunakan dimensi penuh halaman (abaikan margin) agar foto benar-benar
+        // menutupi seluruh kertas dari tepi kiri hingga tepi kanan, dari atas
+        // hingga bawah. Gap disebarkan merata di antara foto-foto.
+        let gx = if used_cols > 1 {
+            ((page_w - used_cols as f32 * pw) / (used_cols - 1) as f32).max(0.0)
         } else {
-            centered
-        }
+            0.0
+        };
+        let gy = if used_rows > 1 {
+            ((page_h - used_rows as f32 * ph) / (used_rows - 1) as f32).max(0.0)
+        } else {
+            0.0
+        };
+        // Mulai dari tepi kertas (0,0) agar foto menyentuh semua sisi.
+        (gx, gy, 0.0, 0.0, page_w, page_h)
     } else {
-        margins.left_mm
-    }
-    .clamp(0.0, (page_w - used_w).max(0.0));
+        let start_x = if settings.auto_center {
+            let centered = margins.left_mm + (avail_w - used_w) / 2.0;
+            if used_w > avail_w {
+                (page_w - used_w) / 2.0
+            } else {
+                centered
+            }
+        } else {
+            margins.left_mm
+        }
+        .clamp(0.0, (page_w - used_w).max(0.0));
 
-    let start_y = if settings.auto_center {
-        let centered = margins.top_mm + (avail_h - used_h) / 2.0;
-        if used_h > avail_h {
-            (page_h - used_h) / 2.0
+        let start_y = if settings.auto_center {
+            let centered = margins.top_mm + (avail_h - used_h) / 2.0;
+            if used_h > avail_h {
+                (page_h - used_h) / 2.0
+            } else {
+                centered
+            }
         } else {
-            centered
+            margins.top_mm
         }
-    } else {
-        margins.top_mm
-    }
-    .clamp(0.0, (page_h - used_h).max(0.0));
+        .clamp(0.0, (page_h - used_h).max(0.0));
+
+        (gap, gap, start_x, start_y, used_w, used_h)
+    };
 
     let mut cells = Vec::with_capacity(count);
     for i in 0..count {
         let col = i % cols;
         let row = i / cols;
         cells.push(Cell {
-            x_mm: start_x + used_extent(col, pw, gap),
-            y_mm: start_y + used_extent(row, ph, gap),
+            x_mm: start_x + col as f32 * (pw + gap_x),
+            y_mm: start_y + row as f32 * (ph + gap_y),
             w_mm: pw,
             h_mm: ph,
             item_index: None,
@@ -220,11 +235,11 @@ fn layout_grid(settings: &SheetSettings, page_w: f32, page_h: f32, quantity: u32
         margins: Margins {
             left_mm: start_x,
             top_mm: start_y,
-            right_mm: (page_w - start_x - used_w).max(0.0),
-            bottom_mm: (page_h - start_y - used_h).max(0.0),
+            right_mm: (page_w - start_x - final_w).max(0.0),
+            bottom_mm: (page_h - start_y - final_h).max(0.0),
         },
-        used_w_mm: used_w,
-        used_h_mm: used_h,
+        used_w_mm: final_w,
+        used_h_mm: final_h,
         warnings,
     }
 }
