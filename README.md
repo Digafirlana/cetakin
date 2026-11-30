@@ -1,5 +1,5 @@
 # cetakin.
-<img src="cetakinbaru.webp" alt="Teks Alternatif" width="400">
+<img src="icon.png" alt="Teks Alternatif" width="400">
 Aplikasi desktop digital printing untuk menyusun pas foto di atas kertas, mengekspor PDF siap cetak, dan mengonversi dokumen (PDF, Word, gambar) dalam satu alur kerja.
 
 Dibuat dengan **Rust + eframe/egui** (renderer glow/OpenGL). Berjalan di **Windows** dan **Linux**.
