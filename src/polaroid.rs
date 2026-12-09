@@ -17,7 +17,7 @@ use printpdf::{
 use serde::{Deserialize, Serialize};
 
 use crate::image_utils::{load_image, prepare_for_cell_rotated};
-use crate::layout::{cut_segments, SheetLayout};
+use crate::layout::{cut_segments_filtered, SheetLayout};
 use crate::model::{
     cut_style_uses_guides, CutStyle, ImageFit, MarginPreset, Margins, PageOrientation, PaperPreset,
     PhotoPreset, PhotoRef, PhotoSize, SheetMode, SheetSettings,
@@ -201,6 +201,9 @@ pub struct PolaroidSettings {
     pub bottom_mm: f32,
     pub frame_color: FrameColor,
     pub fit: ImageFit,
+    /// Sisakan pita putih di bawah foto (gaya polaroid). Bila dimatikan,
+    /// foto mengisi bingkai sampai batas bawah sehingga tidak ada ruang kosong.
+    pub bottom_band: bool,
 
     pub paper: PaperPreset,
     pub orientation: PageOrientation,
@@ -229,6 +232,7 @@ impl Default for PolaroidSettings {
             bottom_mm: 20.0,
             frame_color: FrameColor::White,
             fit: ImageFit::Cover,
+            bottom_band: true,
             paper: PaperPreset::A4,
             orientation: PageOrientation::Portrait,
             custom_paper_w_mm: 210.0,
@@ -319,21 +323,29 @@ impl PolaroidFrame {
 
 impl PolaroidSettings {
     pub fn frame(&self) -> PolaroidFrame {
-        if self.preset != PolaroidPreset::Custom {
-            return PolaroidFrame::from_preset(self.preset);
+        let mut frame = if self.preset != PolaroidPreset::Custom {
+            PolaroidFrame::from_preset(self.preset)
+        } else {
+            let w = self.custom_w_mm.clamp(20.0, 400.0);
+            let h = self.custom_h_mm.clamp(20.0, 600.0);
+            let border = self.border_mm.clamp(0.0, (w / 2.0 - 1.0).max(0.0));
+            let bottom = self.bottom_mm.clamp(0.0, (h - border - 1.0).max(0.0));
+            PolaroidFrame {
+                w_mm: w,
+                h_mm: h,
+                image_x_mm: border,
+                image_y_mm: border,
+                image_w_mm: (w - border * 2.0).max(1.0),
+                image_h_mm: (h - border - bottom).max(1.0),
+            }
+        };
+        if !self.bottom_band {
+            // Tanpa pita bawah: foto mengisi sampai border bawah yang sama
+            // tebalnya dengan border kiri/atas/kanan.
+            let border = frame.image_x_mm.max(0.0);
+            frame.image_h_mm = (frame.h_mm - frame.image_y_mm - border).max(1.0);
         }
-        let w = self.custom_w_mm.clamp(20.0, 400.0);
-        let h = self.custom_h_mm.clamp(20.0, 600.0);
-        let border = self.border_mm.clamp(0.0, (w / 2.0 - 1.0).max(0.0));
-        let bottom = self.bottom_mm.clamp(0.0, (h - border - 1.0).max(0.0));
-        PolaroidFrame {
-            w_mm: w,
-            h_mm: h,
-            image_x_mm: border,
-            image_y_mm: border,
-            image_w_mm: (w - border * 2.0).max(1.0),
-            image_h_mm: (h - border - bottom).max(1.0),
-        }
+        frame
     }
 
     pub fn outer_mm(&self) -> (f32, f32) {
@@ -384,6 +396,9 @@ pub fn resolved_caption<'a>(
     captions: &'a HashMap<PathBuf, String>,
     photo: &PhotoRef,
 ) -> Option<&'a str> {
+    if !settings.bottom_band {
+        return None;
+    }
     if let Some(text) = captions.get(&photo.path) {
         let text = text.trim();
         if !text.is_empty() {
@@ -462,39 +477,18 @@ fn fill_rect(
     });
 }
 
-fn draw_missing_photo(layer: &PdfLayerReference, x: f32, y: f32, w: f32, h: f32, page_h: f32) {
-    layer.set_outline_color(Color::Rgb(Rgb::new(0.78, 0.80, 0.84, None)));
-    layer.set_outline_thickness(0.4);
-    let rect = Line {
-        points: vec![
-            (Point::new(Mm(x), Mm(page_h - y)), false),
-            (Point::new(Mm(x + w), Mm(page_h - y)), false),
-            (Point::new(Mm(x + w), Mm(page_h - y - h)), false),
-            (Point::new(Mm(x), Mm(page_h - y - h)), false),
-            (Point::new(Mm(x), Mm(page_h - y)), false),
-        ],
-        is_closed: false,
-    };
-    layer.add_line(rect);
-    let cross = Line {
-        points: vec![
-            (Point::new(Mm(x), Mm(page_h - y)), false),
-            (Point::new(Mm(x + w), Mm(page_h - y - h)), false),
-            (Point::new(Mm(x + w), Mm(page_h - y)), false),
-            (Point::new(Mm(x), Mm(page_h - y - h)), false),
-        ],
-        is_closed: false,
-    };
-    layer.add_line(cross);
-}
-
-fn draw_cut_guides(layer: &PdfLayerReference, layout: &SheetLayout, settings: &PolaroidSettings) {
+fn draw_cut_guides(
+    layer: &PdfLayerReference,
+    layout: &SheetLayout,
+    settings: &PolaroidSettings,
+    filled: &[bool],
+) {
     if !cut_style_uses_guides(settings.cut_style) {
         return;
     }
     layer.set_outline_color(Color::Rgb(Rgb::new(0.62, 0.64, 0.68, None)));
     layer.set_outline_thickness(0.35);
-    for (x0, y0, x1, y1) in cut_segments(layout, settings.cut_style) {
+    for (x0, y0, x1, y1) in cut_segments_filtered(layout, settings.cut_style, Some(filled)) {
         let line = Line {
             points: vec![
                 (Point::new(Mm(x0), Mm(layout.page_h_mm - y0)), false),
@@ -576,13 +570,24 @@ fn render_page(
     let frame = settings.frame();
     let dpi = settings.dpi.clamp(72, 1200);
     let (fr, fg, fb) = settings.frame_color.rgb();
+    let filled: Vec<bool> = layout
+        .cells
+        .iter()
+        .enumerate()
+        .map(|(i, _)| slots.get(i).and_then(|p| p.as_ref()).is_some())
+        .collect();
 
     for (idx, cell) in layout.cells.iter().enumerate() {
         // Halaman terakhir boleh berisi lebih sedikit polaroid.
         if idx >= slots.len() {
             break;
         }
-        // Bingkai tetap digambar walau slot foto kosong.
+        // Slot kosong dibiarkan putih agar sisa kertas tidak ikut tercetak.
+        let photo = slots.get(idx).and_then(|p| p.as_ref());
+        let Some(photo) = photo else {
+            continue;
+        };
+
         fill_rect(
             &layer,
             cell.x_mm,
@@ -592,19 +597,6 @@ fn render_page(
             layout.page_h_mm,
             (fr, fg, fb),
         );
-
-        let photo = slots.get(idx).and_then(|p| p.as_ref());
-        let Some(photo) = photo else {
-            draw_missing_photo(
-                &layer,
-                cell.x_mm + frame.image_x_mm,
-                cell.y_mm + frame.image_y_mm,
-                frame.image_w_mm,
-                frame.image_h_mm,
-                layout.page_h_mm,
-            );
-            continue;
-        };
 
         let path = &photo.path;
         let rotation = photo.rotation % 360;
@@ -668,7 +660,7 @@ fn render_page(
         );
     }
 
-    draw_cut_guides(&layer, layout, settings);
+    draw_cut_guides(&layer, layout, settings, &filled);
     Ok(())
 }
 
@@ -795,6 +787,24 @@ mod tests {
         assert_eq!(f.image_w_mm, 60.0);
         assert_eq!(f.image_h_mm, 70.0);
         assert!((f.bottom_mm() - 25.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn bottom_band_can_be_removed() {
+        let mut s = PolaroidSettings {
+            preset: PolaroidPreset::Passport,
+            ..Default::default()
+        };
+        let with_band = s.frame();
+        assert!(with_band.bottom_mm() > 5.0);
+
+        s.bottom_band = false;
+        let without = s.frame();
+        assert_eq!(without.w_mm, with_band.w_mm);
+        assert_eq!(without.h_mm, with_band.h_mm);
+        assert!(without.image_h_mm > with_band.image_h_mm);
+        // Sisa bawah hanya setebal border biasa, bukan pita teks.
+        assert!((without.bottom_mm() - without.image_x_mm).abs() < 0.001);
     }
 
     #[test]

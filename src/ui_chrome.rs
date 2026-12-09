@@ -304,7 +304,11 @@ impl CetakinApp {
                 );
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.label(RichText::new("v0.1.0").size(9.5).color(theme::dim()));
+                ui.label(
+                    RichText::new(concat!("v", env!("CARGO_PKG_VERSION")))
+                        .size(9.5)
+                        .color(theme::dim()),
+                );
             });
         });
     }

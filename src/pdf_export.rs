@@ -11,7 +11,7 @@ use printpdf::{
 };
 
 use crate::image_utils::{load_image, prepare_for_cell, prepare_for_cell_rotated};
-use crate::layout::{cut_segments, SheetLayout};
+use crate::layout::{cut_segments_filtered, SheetLayout};
 use crate::model::{cut_style_uses_guides, ImageFit, PageOrientation, PhotoRef, SheetSettings};
 
 type Progress<'a> = dyn FnMut(f32, &str) + 'a;
@@ -21,12 +21,17 @@ fn line_color(layer: &PdfLayerReference) {
     layer.set_outline_thickness(0.35);
 }
 
-fn draw_cut_guides(layer: &PdfLayerReference, layout: &SheetLayout, settings: &SheetSettings) {
+fn draw_cut_guides(
+    layer: &PdfLayerReference,
+    layout: &SheetLayout,
+    settings: &SheetSettings,
+    filled: &[bool],
+) {
     if !cut_style_uses_guides(settings.cut_style) {
         return;
     }
     line_color(layer);
-    for (x0, y0, x1, y1) in cut_segments(layout, settings.cut_style) {
+    for (x0, y0, x1, y1) in cut_segments_filtered(layout, settings.cut_style, Some(filled)) {
         let line = Line {
             points: vec![
                 (Point::new(Mm(x0), Mm(layout.page_h_mm - y0)), false),
@@ -38,30 +43,12 @@ fn draw_cut_guides(layer: &PdfLayerReference, layout: &SheetLayout, settings: &S
     }
 }
 
-fn draw_missing_photo(layer: &PdfLayerReference, x: f32, y: f32, w: f32, h: f32, page_h: f32) {
-    layer.set_outline_color(Color::Rgb(Rgb::new(0.78, 0.80, 0.84, None)));
-    layer.set_outline_thickness(0.4);
-    let rect = Line {
-        points: vec![
-            (Point::new(Mm(x), Mm(page_h - y)), false),
-            (Point::new(Mm(x + w), Mm(page_h - y)), false),
-            (Point::new(Mm(x + w), Mm(page_h - y - h)), false),
-            (Point::new(Mm(x), Mm(page_h - y - h)), false),
-            (Point::new(Mm(x), Mm(page_h - y)), false),
-        ],
-        is_closed: false,
-    };
-    layer.add_line(rect);
-    let cross = Line {
-        points: vec![
-            (Point::new(Mm(x), Mm(page_h - y)), false),
-            (Point::new(Mm(x + w), Mm(page_h - y - h)), false),
-            (Point::new(Mm(x + w), Mm(page_h - y)), false),
-            (Point::new(Mm(x), Mm(page_h - y - h)), false),
-        ],
-        is_closed: false,
-    };
-    layer.add_line(cross);
+/// Slot tanpa foto dibiarkan benar-benar kosong agar sisa kertas bisa dipakai
+/// ulang; tidak ada bingkai atau tanda silang yang ikut tercetak.
+fn filled_cells(photos: &[Option<PhotoRef>], cell_count: usize) -> Vec<bool> {
+    (0..cell_count)
+        .map(|i| photos.get(i).and_then(|p| p.as_ref()).is_some())
+        .collect()
 }
 
 fn draw_footer(
@@ -107,22 +94,15 @@ fn render_sheet_page(
     let layer = doc.get_page(page_idx).get_layer(layer_idx);
     let dpi = settings.dpi.clamp(72, 1200);
     let fit = settings.fit;
+    let filled = filled_cells(photos, layout.cells.len());
 
     for (idx, cell) in layout.cells.iter().enumerate() {
-        // Slot kosong di halaman terakhir mode Otomatis dibiarkan putih.
-        if idx >= photos.len() {
+        // Slot kosong di halaman terakhir dibiarkan putih tanpa bingkai.
+        if !filled.get(idx).copied().unwrap_or(false) {
             continue;
         }
         let photo = photos.get(idx).and_then(|p| p.as_ref());
         let Some(photo) = photo else {
-            draw_missing_photo(
-                &layer,
-                cell.x_mm,
-                cell.y_mm,
-                cell.w_mm,
-                cell.h_mm,
-                layout.page_h_mm,
-            );
             continue;
         };
         let path = &photo.path;
@@ -164,7 +144,7 @@ fn render_sheet_page(
         );
     }
 
-    draw_cut_guides(&layer, layout, settings);
+    draw_cut_guides(&layer, layout, settings, &filled);
     draw_footer(
         &layer,
         footer_font,

@@ -125,9 +125,11 @@ impl CetakinApp {
                         ui.label(RichText::new("Bingkai").size(11.5).color(theme::muted()));
                         drag_cm(ui, &mut settings.border_mm, 70.0);
                         ui.end_row();
-                        ui.label(RichText::new("Pita teks").size(11.5).color(theme::muted()));
-                        drag_cm(ui, &mut settings.bottom_mm, 70.0);
-                        ui.end_row();
+                        if settings.bottom_band {
+                            ui.label(RichText::new("Pita teks").size(11.5).color(theme::muted()));
+                            drag_cm(ui, &mut settings.bottom_mm, 70.0);
+                            ui.end_row();
+                        }
                     });
             }
 
@@ -149,6 +151,16 @@ impl CetakinApp {
                     theme::muted(),
                 );
             });
+
+            ui.add_space(9.0);
+            ui.checkbox(
+                &mut settings.bottom_band,
+                RichText::new("Sisakan pita bawah (gaya polaroid)").size(12.0),
+            )
+            .on_hover_text(
+                "Matikan agar foto mengisi bingkai sampai bawah tanpa ruang kosong. \
+                 Teks pita bawah tidak akan dicetak.",
+            );
 
             ui.add_space(9.0);
             ui.label(
@@ -294,10 +306,18 @@ impl CetakinApp {
             }
 
             ui.add_space(8.0);
-            ui.checkbox(
-                &mut settings.auto_center,
-                RichText::new("Pusatkan grid otomatis").size(12.0),
-            );
+            let current_margins = settings.sheet_settings().base_margins();
+            let full_bleed =
+                current_margins.horizontal() <= 0.001 && current_margins.vertical() <= 0.001;
+            ui.add_enabled_ui(!full_bleed, |ui| {
+                ui.checkbox(
+                    &mut settings.auto_center,
+                    RichText::new("Pusatkan grid otomatis").size(12.0),
+                )
+                .on_disabled_hover_text(
+                    "Tanpa margin: grid selalu dimulai dari pojok kiri-atas agar sisa kertas tetap utuh.",
+                );
+            });
             ui.add_space(4.0);
             ui.checkbox(
                 &mut settings.justify,
@@ -383,24 +403,35 @@ impl CetakinApp {
             );
 
             ui.add_space(10.0);
-            ui.checkbox(
-                &mut settings.caption_enabled,
-                RichText::new("Teks bawaan di pita bawah").size(12.0),
-            );
-            ui.add_space(4.0);
-            ui.add_enabled(
-                settings.caption_enabled,
-                egui::TextEdit::singleline(&mut settings.caption)
-                    .hint_text("Contoh: Cetakin Studio · 2026")
-                    .desired_width(f32::INFINITY),
-            );
-            ui.label(
-                RichText::new(
-                    "Teks per foto (di bawah daftar foto) akan didahulukan. Teks ini hanya cadangan.",
-                )
-                .size(10.5)
-                .color(theme::dim()),
-            );
+            ui.add_enabled_ui(settings.bottom_band, |ui| {
+                ui.checkbox(
+                    &mut settings.caption_enabled,
+                    RichText::new("Teks bawaan di pita bawah").size(12.0),
+                );
+                ui.add_space(4.0);
+                ui.add_enabled(
+                    settings.caption_enabled,
+                    egui::TextEdit::singleline(&mut settings.caption)
+                        .hint_text("Contoh: Cetakin Studio · 2026")
+                        .desired_width(f32::INFINITY),
+                );
+                ui.label(
+                    RichText::new(
+                        "Teks per foto (di bawah daftar foto) akan didahulukan. Teks ini hanya cadangan.",
+                    )
+                    .size(10.5)
+                    .color(theme::dim()),
+                );
+            });
+            if !settings.bottom_band {
+                ui.label(
+                    RichText::new(
+                        "Pita bawah dimatikan — teks tidak dicetak dan foto mengisi bingkai.",
+                    )
+                    .size(10.5)
+                    .color(theme::dim()),
+                );
+            }
         });
     }
 
@@ -613,6 +644,12 @@ impl CetakinApp {
             .map(|p| (p.path.clone(), p.caption.clone()))
             .collect();
         let slots = polaroid::slots_for_page(&self.photos, layout, self.polaroid.preview_page);
+        let filled: Vec<bool> = layout
+            .cells
+            .iter()
+            .enumerate()
+            .map(|(i, _)| slots.get(i).and_then(|p| p.as_ref()).is_some())
+            .collect();
         let ctx = ui.ctx().clone();
         let has_photos = !self.photos.is_empty();
 
@@ -666,36 +703,40 @@ impl CetakinApp {
             }
 
             if let Some(photo) = photo {
-                if let Some(text) = polaroid::resolved_caption(&settings, &captions, photo) {
-                    let max_w = (image_rect.width() - 2.0).max(4.0);
-                    let mut size = (frame.bottom_mm() * 0.42 * scale).clamp(4.0, 22.0);
-                    let mut galley = painter.layout_no_wrap(
-                        text.to_string(),
-                        FontId::proportional(size),
-                        text_color,
-                    );
-                    if galley.size().x > max_w {
-                        size *= (max_w / galley.size().x).clamp(0.2, 1.0);
-                        galley = painter.layout_no_wrap(
+                if settings.bottom_band {
+                    if let Some(text) = polaroid::resolved_caption(&settings, &captions, photo) {
+                        let max_w = (image_rect.width() - 2.0).max(4.0);
+                        let mut size = (frame.bottom_mm() * 0.42 * scale).clamp(4.0, 22.0);
+                        let mut galley = painter.layout_no_wrap(
                             text.to_string(),
-                            FontId::proportional(size.max(4.0)),
+                            FontId::proportional(size),
                             text_color,
                         );
+                        if galley.size().x > max_w {
+                            size *= (max_w / galley.size().x).clamp(0.2, 1.0);
+                            galley = painter.layout_no_wrap(
+                                text.to_string(),
+                                FontId::proportional(size.max(4.0)),
+                                text_color,
+                            );
+                        }
+                        let center = egui::pos2(
+                            image_rect.center().x,
+                            frame_rect.bottom() - frame.bottom_mm() * scale / 2.0,
+                        );
+                        painter.galley(center - galley.size() / 2.0, galley, text_color);
                     }
-                    let center = egui::pos2(
-                        image_rect.center().x,
-                        frame_rect.bottom() - frame.bottom_mm() * scale / 2.0,
-                    );
-                    painter.galley(center - galley.size() / 2.0, galley, text_color);
                 }
             }
         }
 
         if self.show_guides {
             let accent = theme::accent();
-            for (x0, y0, x1, y1) in
-                crate::layout::cut_segments(layout, self.polaroid.settings.cut_style)
-            {
+            for (x0, y0, x1, y1) in crate::layout::cut_segments_filtered(
+                layout,
+                self.polaroid.settings.cut_style,
+                Some(&filled),
+            ) {
                 painter.extend(egui::Shape::dashed_line(
                     &[mm(x0, y0), mm(x1, y1)],
                     Stroke::new(1.0, accent),
@@ -854,12 +895,18 @@ impl CetakinApp {
                     .color(theme::dim()),
             );
             theme::badge(ui, &format!("{}", self.photos.len()), theme::muted());
+            let selected_count = self.selected_photos.len();
+            let delete_label = if selected_count > 1 {
+                format!("Hapus {selected_count}")
+            } else {
+                "Hapus aktif".to_string()
+            };
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if theme::secondary_button(ui, "+ Impor").clicked() {
                     self.import_photos_dialog();
                 }
-                if !self.photos.is_empty() && theme::danger_button(ui, "Hapus aktif").clicked() {
-                    self.remove_photo(self.active_photo);
+                if !self.photos.is_empty() && theme::danger_button(ui, &delete_label).clicked() {
+                    self.remove_selected_photos();
                 }
                 if page_count > 1 {
                     if ui
@@ -900,12 +947,16 @@ impl CetakinApp {
             let capacity = layout.cells.len().max(1);
             let start = self.polaroid.preview_page * capacity;
             let mut seen = 0usize;
+            let mut target = None;
             for (i, photo) in self.photos.iter().enumerate() {
                 seen += photo.copies.max(1) as usize;
                 if start < seen {
-                    self.active_photo = i;
+                    target = Some(i);
                     break;
                 }
+            }
+            if let Some(i) = target {
+                self.select_only_photo(i);
             }
         }
 
@@ -944,7 +995,10 @@ impl CetakinApp {
             })
             .collect();
         let mut select = None;
+        let mut toggle = None;
+        let mut extend = None;
         let mut remove = None;
+        let modifiers = ui.input(|i| i.modifiers);
 
         ScrollArea::horizontal()
             .id_salt("polaroid-photo-strip")
@@ -957,7 +1011,8 @@ impl CetakinApp {
                         let (rect, response) =
                             ui.allocate_exact_size(Vec2::splat(72.0), Sense::click());
                         let active = i == self.active_photo;
-                        let border = if active {
+                        let selected = self.is_photo_selected(i);
+                        let border = if active || selected {
                             Stroke::new(2.0, theme::accent())
                         } else if response.hovered() {
                             Stroke::new(1.0, theme::dim())
@@ -985,7 +1040,7 @@ impl CetakinApp {
                             border,
                             StrokeKind::Inside,
                         );
-                        if active {
+                        if selected {
                             let badge = egui::Rect::from_min_size(
                                 rect.right_top() + Vec2::new(-20.0, 4.0),
                                 Vec2::splat(15.0),
@@ -998,6 +1053,16 @@ impl CetakinApp {
                                 theme::Icon::Check,
                                 theme::on_accent(),
                                 1.6,
+                            );
+                        }
+                        if active {
+                            let dot = rect.left_top() + Vec2::new(8.0, 8.0);
+                            ui.painter()
+                                .circle_filled(dot, 3.5, theme::accent());
+                            ui.painter().circle_stroke(
+                                dot,
+                                3.5,
+                                Stroke::new(1.0, Color32::WHITE),
                             );
                         }
                         if *rotation != 0 {
@@ -1019,7 +1084,7 @@ impl CetakinApp {
                             );
                         }
                         let mut tooltip = format!(
-                            "{name}\n{w} × {h} px · {}\nKlik untuk memilih · klik kanan untuk menghapus",
+                            "{name}\n{w} × {h} px · {}\nKlik untuk memilih · Ctrl/Shift+klik untuk pilih banyak · klik kanan untuk menghapus",
                             image_utils::format_bytes(*bytes)
                         );
                         let copies = self
@@ -1032,7 +1097,13 @@ impl CetakinApp {
                         }
                         let response = response.on_hover_text(tooltip);
                         if response.clicked() {
-                            select = Some(i);
+                            if modifiers.shift {
+                                extend = Some(i);
+                            } else if modifiers.command {
+                                toggle = Some(i);
+                            } else {
+                                select = Some(i);
+                            }
                         }
                         if response.secondary_clicked() {
                             remove = Some(i);
@@ -1059,47 +1130,127 @@ impl CetakinApp {
                 });
             });
 
+        let capacity = layout.cells.len().max(1);
         if let Some(i) = select {
-            self.active_photo = i;
-            let capacity = layout.cells.len().max(1);
-            let first = self.auto_first_piece(i);
-            self.polaroid.preview_page = first / capacity;
+            self.select_only_photo(i);
+            self.polaroid.preview_page = self.auto_first_piece(i) / capacity;
+        }
+        if let Some(i) = toggle {
+            self.toggle_photo_selection(i);
+            self.polaroid.preview_page = self.auto_first_piece(i) / capacity;
+        }
+        if let Some(i) = extend {
+            self.extend_photo_selection(i);
+            self.polaroid.preview_page = self.auto_first_piece(i) / capacity;
         }
         if let Some(i) = remove {
             self.remove_photo(i);
             return;
         }
 
-        if let Some(photo) = self.photos.get_mut(self.active_photo) {
+        if self.photos.len() > 1 {
+            ui.horizontal(|ui| {
+                let selected_count = self.selected_photos.len();
+                if selected_count > 1 {
+                    ui.label(
+                        RichText::new(format!("{selected_count} foto dipilih"))
+                            .size(10.0)
+                            .color(theme::accent()),
+                    );
+                } else {
+                    ui.label(
+                        RichText::new("Ctrl/Shift+klik untuk memilih beberapa foto")
+                            .size(10.0)
+                            .color(theme::dim()),
+                    );
+                }
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let all_selected =
+                        !self.photos.is_empty() && selected_count == self.photos.len();
+                    let label = if all_selected {
+                        "Batalkan"
+                    } else {
+                        "Pilih semua"
+                    };
+                    if compact_button(ui, label) {
+                        if all_selected {
+                            self.clear_photo_selection();
+                        } else {
+                            self.select_all_photos();
+                        }
+                    }
+                });
+            });
+        }
+
+        if !self.photos.is_empty() {
+            let targets = self.action_indices();
+            let target_count = targets.len();
+            let current_rotation = self
+                .photos
+                .get(self.active_photo)
+                .map(|p| p.rotation)
+                .unwrap_or(0);
+            let mut rotate_by = 0;
             ui.add_space(5.0);
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Rotasi").size(10.5).color(theme::muted()));
+                let label = if target_count > 1 {
+                    format!("Rotasi {target_count} foto")
+                } else {
+                    "Rotasi".to_string()
+                };
+                ui.label(RichText::new(label).size(10.5).color(theme::muted()));
                 if compact_button(ui, "-90°") {
-                    photo.rotate_by(-90);
+                    rotate_by = -90;
                 }
                 if compact_button(ui, "+90°") {
-                    photo.rotate_by(90);
+                    rotate_by = 90;
                 }
-                theme::badge(ui, &format!("{}°", photo.rotation), theme::muted());
+                theme::badge(ui, &format!("{current_rotation}°"), theme::muted());
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.add(
-                        egui::DragValue::new(&mut photo.copies)
+                    let first = targets.first().copied();
+                    let mixed = first.is_some_and(|f| {
+                        targets
+                            .iter()
+                            .any(|&i| self.photos[i].copies != self.photos[f].copies)
+                    });
+                    let mut value = first.map(|f| self.photos[f].copies.max(1)).unwrap_or(1);
+                    let response = ui.add(
+                        egui::DragValue::new(&mut value)
                             .speed(0.2)
                             .range(1..=100)
                             .suffix(" biji"),
                     );
+                    if response.changed() {
+                        self.set_selected_copies(value);
+                    }
+                    if mixed {
+                        ui.label(RichText::new("campur").size(9.5).color(theme::dim()));
+                    }
                     ui.label(RichText::new("Jumlah").size(10.5).color(theme::muted()));
                 });
             });
-            ui.add_space(3.0);
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("Teks bawah").size(10.5).color(theme::muted()));
-                ui.add(
-                    egui::TextEdit::singleline(&mut photo.caption)
-                        .hint_text("Kosongkan untuk memakai teks bawaan")
-                        .desired_width(f32::INFINITY),
+            if rotate_by != 0 {
+                self.rotate_selected(rotate_by);
+            }
+            if let Some(photo) = self.photos.get_mut(self.active_photo) {
+                ui.add_space(3.0);
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Teks bawah").size(10.5).color(theme::muted()));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut photo.caption)
+                            .hint_text("Kosongkan untuk memakai teks bawaan")
+                            .desired_width(f32::INFINITY),
+                    );
+                });
+                ui.label(
+                    RichText::new(
+                        "Naikkan \"Jumlah\" untuk mencetak foto yang sama berulang — tidak perlu foto berbeda.",
+                    )
+                    .size(10.0)
+                    .color(theme::dim()),
                 );
-            });
+            }
         }
     }
 

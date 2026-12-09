@@ -264,7 +264,7 @@ impl CetakinApp {
                         self.add_photos(vec![path.clone()]);
                     }
                     if let Some(index) = self.photos.iter().position(|p| p.path == path) {
-                        self.active_photo = index;
+                        self.select_only_photo(index);
                         self.tab = crate::app::Tab::Sheet;
                         self.toast_success(
                             "Foto aktif diperbarui",

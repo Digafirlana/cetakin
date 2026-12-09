@@ -70,12 +70,21 @@ impl CetakinApp {
     pub fn add_photos(&mut self, files: Vec<PathBuf>) {
         let before = self.photos.len();
         let mut failed = Vec::new();
+        let mut extra_copies = 0u32;
+        let mut repeated_name: Option<String> = None;
         for path in files {
             if !image_utils::is_supported_image(&path) {
                 failed.push(path);
                 continue;
             }
-            if self.photos.iter().any(|p| p.path == path) {
+            // Foto yang sama boleh diimpor lagi: tambahkan biji cetak, bukan
+            // membuat entri baru, supaya satu foto bisa dicetak berulang.
+            if let Some(existing) = self.photos.iter_mut().find(|p| p.path == path) {
+                if existing.copies < 100 {
+                    existing.copies += 1;
+                    extra_copies += 1;
+                }
+                repeated_name = Some(existing.name());
                 continue;
             }
             match image_utils::oriented_dimensions(&path) {
@@ -99,6 +108,9 @@ impl CetakinApp {
         if !self.photos.is_empty() && self.active_photo >= self.photos.len() {
             self.active_photo = self.photos.len() - 1;
         }
+        if self.selected_photos.is_empty() && !self.photos.is_empty() {
+            self.select_only_photo(self.active_photo.min(self.photos.len() - 1));
+        }
         if added > 0 {
             self.toast_success(
                 &format!("{added} foto ditambahkan"),
@@ -107,6 +119,14 @@ impl CetakinApp {
             if self.inspector.is_none() {
                 self.inspector = self.photos.first().map(|p| p.path.clone());
             }
+        }
+        if extra_copies > 0 {
+            let name = repeated_name.unwrap_or_else(|| "foto".to_string());
+            self.toast_info(
+                &format!("{name}: +{extra_copies} biji"),
+                "Foto yang sama ditambahkan sebagai jumlah cetak, bukan foto baru. \
+                 Atur \"Jumlah\" bila ingin mengubahnya.",
+            );
         }
         if !failed.is_empty() {
             self.toast_error(
@@ -121,9 +141,21 @@ impl CetakinApp {
         if index < self.photos.len() {
             let removed = self.photos.remove(index);
             self.textures.retain(|(path, _), _| path != &removed.path);
+            self.selected_photos.remove(&removed.path);
             if self.active_photo >= self.photos.len() {
                 self.active_photo = self.photos.len().saturating_sub(1);
             }
+            if self.selected_photos.is_empty() && !self.photos.is_empty() {
+                let idx = self.active_photo.min(self.photos.len() - 1);
+                self.select_only_photo(idx);
+            }
+        }
+    }
+
+    pub fn remove_selected_photos(&mut self) {
+        let indices = self.action_indices();
+        for index in indices.into_iter().rev() {
+            self.remove_photo(index);
         }
     }
 
@@ -131,6 +163,7 @@ impl CetakinApp {
         self.photos.clear();
         self.textures.clear();
         self.texture_errors.clear();
+        self.selected_photos.clear();
         self.active_photo = 0;
         self.confirm_clear = false;
         self.toast_info(
@@ -145,6 +178,100 @@ impl CetakinApp {
 
     pub fn active_ref(&self) -> Option<PhotoRef> {
         self.photos.get(self.active_photo).map(PhotoItem::photo_ref)
+    }
+
+    // ------------------------------------------------------ pilihan massal
+
+    /// Apakah foto pada indeks ini termasuk dalam pilihan massal.
+    pub fn is_photo_selected(&self, index: usize) -> bool {
+        self.photos
+            .get(index)
+            .is_some_and(|p| self.selected_photos.contains(&p.path))
+    }
+
+    /// Indeks foto yang akan dikenai aksi: semua yang dipilih, atau foto
+    /// aktif saja bila tidak ada pilihan.
+    pub fn action_indices(&self) -> Vec<usize> {
+        let selected: Vec<usize> = self
+            .photos
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| self.selected_photos.contains(&p.path))
+            .map(|(i, _)| i)
+            .collect();
+        if !selected.is_empty() {
+            return selected;
+        }
+        if self.photos.is_empty() {
+            Vec::new()
+        } else {
+            vec![self.active_photo.min(self.photos.len() - 1)]
+        }
+    }
+
+    /// Pilih satu foto saja dan jadikan aktif (klik biasa).
+    pub fn select_only_photo(&mut self, index: usize) {
+        if index >= self.photos.len() {
+            return;
+        }
+        self.active_photo = index;
+        self.selected_photos.clear();
+        self.selected_photos.insert(self.photos[index].path.clone());
+    }
+
+    /// Tambah/lepas satu foto dari pilihan (Ctrl/Cmd+klik).
+    pub fn toggle_photo_selection(&mut self, index: usize) {
+        let Some(photo) = self.photos.get(index) else {
+            return;
+        };
+        self.active_photo = index;
+        let path = photo.path.clone();
+        if !self.selected_photos.remove(&path) {
+            self.selected_photos.insert(path);
+        }
+    }
+
+    /// Pilih rentang dari foto aktif sampai foto yang diklik (Shift+klik).
+    pub fn extend_photo_selection(&mut self, index: usize) {
+        if index >= self.photos.len() {
+            return;
+        }
+        let (from, to) = if self.active_photo <= index {
+            (self.active_photo, index)
+        } else {
+            (index, self.active_photo)
+        };
+        for photo in &self.photos[from..=to] {
+            self.selected_photos.insert(photo.path.clone());
+        }
+        self.active_photo = index;
+    }
+
+    pub fn clear_photo_selection(&mut self) {
+        self.selected_photos.clear();
+    }
+
+    pub fn select_all_photos(&mut self) {
+        self.selected_photos = self.photos.iter().map(|p| p.path.clone()).collect();
+    }
+
+    /// Rotasi semua foto yang dipilih (atau foto aktif bila tidak ada pilihan).
+    pub fn rotate_selected(&mut self, delta: i32) {
+        for index in self.action_indices() {
+            if let Some(photo) = self.photos.get_mut(index) {
+                photo.rotate_by(delta);
+            }
+        }
+    }
+
+    /// Samakan jumlah biji untuk semua foto yang dipilih.
+    pub fn set_selected_copies(&mut self, copies: u32) {
+        let copies = copies.clamp(1, 100);
+        for index in self.action_indices() {
+            if let Some(photo) = self.photos.get_mut(index) {
+                photo.copies = copies;
+            }
+        }
     }
 
     /// Total biji (potongan) foto yang akan dicetak di mode Otomatis.
@@ -192,12 +319,6 @@ impl CetakinApp {
             .get(self.active_photo)
             .map(|p| p.rotation)
             .unwrap_or(0)
-    }
-
-    pub fn rotate_active(&mut self, delta: i32) {
-        if let Some(photo) = self.photos.get_mut(self.active_photo) {
-            photo.rotate_by(delta);
-        }
     }
 
     pub fn texture_for(&mut self, ctx: &egui::Context, path: &Path) -> Option<egui::TextureHandle> {

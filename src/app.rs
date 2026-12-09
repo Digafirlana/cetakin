@@ -70,6 +70,8 @@ pub struct CetakinApp {
     pub settings: SheetSettings,
     pub photos: Vec<PhotoItem>,
     pub active_photo: usize,
+    /// Foto yang sedang dipilih (bisa lebih dari satu) untuk aksi massal.
+    pub selected_photos: HashSet<PathBuf>,
     /// Halaman yang sedang dipratinjau pada mode Otomatis.
     pub preview_page: usize,
     pub textures: HashMap<(PathBuf, u16), egui::TextureHandle>,
@@ -125,6 +127,7 @@ impl CetakinApp {
             settings,
             photos: Vec::new(),
             active_photo: 0,
+            selected_photos: HashSet::new(),
             preview_page: 0,
             textures: HashMap::new(),
             texture_errors: HashSet::new(),

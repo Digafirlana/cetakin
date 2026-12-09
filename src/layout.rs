@@ -123,6 +123,10 @@ fn layout_auto(settings: &SheetSettings, page_w: f32, page_h: f32) -> SheetLayou
 
 fn layout_grid(settings: &SheetSettings, page_w: f32, page_h: f32, quantity: u32) -> SheetLayout {
     let margins = effective_margins(settings);
+    // Tanpa margin berarti benar-benar menempel ke tepi kertas: grid dimulai
+    // dari pojok kiri-atas, bukan dipusatkan seperti saat ada margin.
+    let full_bleed = margins.horizontal() <= 0.001 && margins.vertical() <= 0.001;
+    let auto_center = settings.auto_center && !full_bleed;
     let gap = settings.gap_mm.clamp(0.0, 30.0);
     let (pw, ph) = settings.photo.mm();
     let avail_w = (page_w - margins.horizontal()).max(0.0);
@@ -168,7 +172,7 @@ fn layout_grid(settings: &SheetSettings, page_w: f32, page_h: f32, quantity: u32
         // Mulai dari tepi kertas (0,0) agar foto menyentuh semua sisi.
         (gx, gy, 0.0, 0.0, page_w, page_h)
     } else {
-        let start_x = if settings.auto_center {
+        let start_x = if auto_center {
             let centered = margins.left_mm + (avail_w - used_w) / 2.0;
             if used_w > avail_w {
                 (page_w - used_w) / 2.0
@@ -180,7 +184,7 @@ fn layout_grid(settings: &SheetSettings, page_w: f32, page_h: f32, quantity: u32
         }
         .clamp(0.0, (page_w - used_w).max(0.0));
 
-        let start_y = if settings.auto_center {
+        let start_y = if auto_center {
             let centered = margins.top_mm + (avail_h - used_h) / 2.0;
             if used_h > avail_h {
                 (page_h - used_h) / 2.0
@@ -327,6 +331,8 @@ fn packet_used_h(settings: &SheetSettings, qty: &[usize], avail_w: f32, gap: f32
 
 fn layout_packet(settings: &SheetSettings, page_w: f32, page_h: f32) -> SheetLayout {
     let margins = effective_margins(settings);
+    let full_bleed = margins.horizontal() <= 0.001 && margins.vertical() <= 0.001;
+    let auto_center = settings.auto_center && !full_bleed;
     let gap = settings.gap_mm.clamp(0.0, 30.0);
     let avail_w = (page_w - margins.horizontal()).max(0.0);
     let avail_h = (page_h - margins.vertical()).max(0.0);
@@ -358,7 +364,7 @@ fn layout_packet(settings: &SheetSettings, page_w: f32, page_h: f32) -> SheetLay
             }
             let n = remaining.min(cols);
             let row_w = used_extent(n, pw, gap);
-            let row_x = if settings.auto_center {
+            let row_x = if auto_center {
                 start_x_base + ((avail_w - row_w) / 2.0).max(0.0)
             } else {
                 start_x_base
@@ -444,16 +450,23 @@ fn layout_packet(settings: &SheetSettings, page_w: f32, page_h: f32) -> SheetLay
 /// Segmen garis potong yang akan digambar pada halaman (mm).
 /// `Frame` menggambar bingkai tiap foto, `Guillotine` meneruskan garis
 /// sampai tepi kertas agar mudah dipotong massal.
-pub fn cut_segments(
+///
+/// `filled` menentukan sel mana yang benar-benar berisi foto; sel kosong
+/// tidak diberi garis agar sisa kertas tetap bersih dan bisa dipakai ulang.
+pub fn cut_segments_filtered(
     layout: &SheetLayout,
     style: crate::model::CutStyle,
+    filled: Option<&[bool]>,
 ) -> Vec<(f32, f32, f32, f32)> {
     use crate::model::CutStyle;
     let mut segs = Vec::new();
     match style {
         CutStyle::None => {}
         CutStyle::Frame => {
-            for c in &layout.cells {
+            for (idx, c) in layout.cells.iter().enumerate() {
+                if filled.is_some_and(|f| !f.get(idx).copied().unwrap_or(false)) {
+                    continue;
+                }
                 let (x0, y0, x1, y1) = (c.x_mm, c.y_mm, c.right_mm(), c.bottom_mm());
                 segs.push((x0, y0, x1, y0));
                 segs.push((x1, y0, x1, y1));
@@ -465,7 +478,10 @@ pub fn cut_segments(
             // Garis horizontal dan vertikal unik, diteruskan ke tepi halaman.
             let mut xs: Vec<f32> = Vec::new();
             let mut ys: Vec<f32> = Vec::new();
-            for c in &layout.cells {
+            for (idx, c) in layout.cells.iter().enumerate() {
+                if filled.is_some_and(|f| !f.get(idx).copied().unwrap_or(false)) {
+                    continue;
+                }
                 for x in [c.x_mm, c.right_mm()] {
                     if !xs.iter().any(|v| (*v - x).abs() < 0.01) {
                         xs.push(x);
@@ -604,7 +620,7 @@ mod tests {
     fn cut_guillotine_reaches_page_edges() {
         let s = single(PhotoPreset::Cm3x4, PageOrientation::Portrait);
         let l = compute(&s);
-        let segs = cut_segments(&l, CutStyle::Guillotine);
+        let segs = cut_segments_filtered(&l, CutStyle::Guillotine, None);
         assert!(segs.iter().any(|(_, y0, _, y1)| *y0 == 0.0 && *y1 == 297.0));
         assert!(segs.iter().any(|(x0, _, x1, _)| *x0 == 0.0 && *x1 == 210.0));
     }
@@ -616,5 +632,39 @@ mod tests {
         let l = compute(&s);
         // 210 / 23 = 9 kolom, 297 / 33 = 9 baris
         assert_eq!(l.cells.len(), 81);
+    }
+
+    #[test]
+    fn no_margin_starts_at_top_left_even_when_centered() {
+        let mut s = single(PhotoPreset::Cm3x4, PageOrientation::Portrait);
+        s.margin_preset = MarginPreset::None;
+        s.quantity = 2;
+        s.auto_center = true;
+        let l = compute(&s);
+        assert_eq!(l.cells.len(), 2);
+        assert!(l.cells[0].x_mm.abs() < 0.01);
+        assert!(l.cells[0].y_mm.abs() < 0.01);
+    }
+
+    #[test]
+    fn cut_guides_skip_empty_cells() {
+        let mut s = single(PhotoPreset::Cm3x4, PageOrientation::Portrait);
+        s.mode = SheetMode::Auto;
+        s.margin_preset = MarginPreset::None;
+        let l = compute(&s);
+        assert!(l.cells.len() > 2);
+
+        let mut filled = vec![false; l.cells.len()];
+        filled[0] = true;
+        filled[1] = true;
+        let segs = cut_segments_filtered(&l, CutStyle::Frame, Some(&filled));
+        // Hanya dua sel terisi: 4 garis bingkai per sel.
+        assert_eq!(segs.len(), 8);
+
+        // Tidak ada garis yang menyentuh sel ketiga (kosong).
+        let third_x = l.cells[2].x_mm;
+        assert!(segs
+            .iter()
+            .all(|(x0, _, x1, _)| (*x0 - third_x).abs() > 0.01 && (*x1 - third_x).abs() > 0.01));
     }
 }

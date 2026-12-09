@@ -197,10 +197,18 @@ impl CetakinApp {
             }
 
             ui.add_space(8.0);
-            ui.checkbox(
-                &mut self.settings.auto_center,
-                RichText::new("Pusatkan grid otomatis (seperti Word)").size(12.0),
-            );
+            let current_margins = self.settings.base_margins();
+            let full_bleed =
+                current_margins.horizontal() <= 0.001 && current_margins.vertical() <= 0.001;
+            ui.add_enabled_ui(!full_bleed, |ui| {
+                ui.checkbox(
+                    &mut self.settings.auto_center,
+                    RichText::new("Pusatkan grid otomatis (seperti Word)").size(12.0),
+                )
+                .on_disabled_hover_text(
+                    "Tanpa margin: grid selalu dimulai dari pojok kiri-atas agar sisa kertas tetap utuh.",
+                );
+            });
             ui.add_space(4.0);
             ui.checkbox(
                 &mut self.settings.justify,
@@ -983,6 +991,12 @@ impl CetakinApp {
         }
 
         let slots = self.preview_slots(layout);
+        let filled: Vec<bool> = layout
+            .cells
+            .iter()
+            .enumerate()
+            .map(|(i, _)| slots.get(i).and_then(|p| p.as_ref()).is_some())
+            .collect();
         let ctx = ui.ctx().clone();
         for (i, cell) in layout.cells.iter().enumerate() {
             let target = egui::Rect::from_min_max(
@@ -1032,7 +1046,9 @@ impl CetakinApp {
 
         if self.show_guides {
             let accent = theme::accent();
-            for (x0, y0, x1, y1) in layout::cut_segments(layout, self.settings.cut_style) {
+            for (x0, y0, x1, y1) in
+                layout::cut_segments_filtered(layout, self.settings.cut_style, Some(&filled))
+            {
                 let a = mm(x0, y0);
                 let b = mm(x1, y1);
                 if (x0 - x1).abs() < 0.01 {
@@ -1163,12 +1179,18 @@ impl CetakinApp {
                     .color(theme::dim()),
             );
             theme::badge(ui, &format!("{}", self.photos.len()), theme::muted());
+            let selected_count = self.selected_photos.len();
+            let delete_label = if selected_count > 1 {
+                format!("Hapus {selected_count}")
+            } else {
+                "Hapus aktif".to_string()
+            };
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if theme::secondary_button(ui, "+ Impor").clicked() {
                     self.import_photos_dialog();
                 }
-                if !self.photos.is_empty() && theme::danger_button(ui, "Hapus aktif").clicked() {
-                    self.remove_photo(self.active_photo);
+                if !self.photos.is_empty() && theme::danger_button(ui, &delete_label).clicked() {
+                    self.remove_selected_photos();
                 }
                 let auto = self.settings.mode == SheetMode::Auto;
                 let show_pager = if auto {
@@ -1190,7 +1212,8 @@ impl CetakinApp {
                             self.preview_page = (self.preview_page + 1).min(self.page_count() - 1);
                             page_changed = true;
                         } else {
-                            self.active_photo = (self.active_photo + 1).min(self.photos.len() - 1);
+                            let idx = (self.active_photo + 1).min(self.photos.len() - 1);
+                            self.select_only_photo(idx);
                         }
                     }
                     if auto {
@@ -1225,7 +1248,8 @@ impl CetakinApp {
                             self.preview_page = self.preview_page.saturating_sub(1);
                             page_changed = true;
                         } else {
-                            self.active_photo = self.active_photo.saturating_sub(1);
+                            let idx = self.active_photo.saturating_sub(1);
+                            self.select_only_photo(idx);
                         }
                     }
                 }
@@ -1235,7 +1259,7 @@ impl CetakinApp {
         if page_changed {
             let capacity = layout.cells.len().max(1);
             if let Some(idx) = self.auto_photo_index_at(self.preview_page * capacity) {
-                self.active_photo = idx;
+                self.select_only_photo(idx);
             }
         }
 
@@ -1259,14 +1283,16 @@ impl CetakinApp {
         }
 
         ui.add_space(6.0);
+        let target_count = self.action_indices().len();
         let current_rotation = self.active_rotation();
         let mut rotate_by = 0;
         ui.horizontal(|ui| {
-            ui.label(
-                RichText::new("Rotasi foto aktif")
-                    .size(10.5)
-                    .color(theme::muted()),
-            );
+            let label = if target_count > 1 {
+                format!("Rotasi {target_count} foto")
+            } else {
+                "Rotasi foto aktif".to_string()
+            };
+            ui.label(RichText::new(label).size(10.5).color(theme::muted()));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if compact_button(ui, "+90°") {
                     rotate_by = 90;
@@ -1278,7 +1304,42 @@ impl CetakinApp {
             });
         });
         if rotate_by != 0 {
-            self.rotate_active(rotate_by);
+            self.rotate_selected(rotate_by);
+        }
+
+        if self.photos.len() > 1 {
+            ui.horizontal(|ui| {
+                let selected_count = self.selected_photos.len();
+                if selected_count > 1 {
+                    ui.label(
+                        RichText::new(format!("{selected_count} foto dipilih"))
+                            .size(10.0)
+                            .color(theme::accent()),
+                    );
+                } else {
+                    ui.label(
+                        RichText::new("Ctrl/Shift+klik untuk memilih beberapa foto")
+                            .size(10.0)
+                            .color(theme::dim()),
+                    );
+                }
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let all_selected =
+                        !self.photos.is_empty() && selected_count == self.photos.len();
+                    let label = if all_selected {
+                        "Batalkan"
+                    } else {
+                        "Pilih semua"
+                    };
+                    if compact_button(ui, label) {
+                        if all_selected {
+                            self.clear_photo_selection();
+                        } else {
+                            self.select_all_photos();
+                        }
+                    }
+                });
+            });
         }
 
         let items: Vec<(PathBuf, String, u32, u32, u64, u16)> = self
@@ -1296,7 +1357,10 @@ impl CetakinApp {
             })
             .collect();
         let mut select = None;
+        let mut toggle = None;
+        let mut extend = None;
         let mut remove = None;
+        let modifiers = ui.input(|i| i.modifiers);
 
         ScrollArea::horizontal()
             .id_salt("photo-strip")
@@ -1309,7 +1373,8 @@ impl CetakinApp {
                         let (rect, response) =
                             ui.allocate_exact_size(Vec2::splat(76.0), Sense::click());
                         let active = i == self.active_photo;
-                        let border = if active {
+                        let selected = self.is_photo_selected(i);
+                        let border = if active || selected {
                             Stroke::new(2.0, theme::accent())
                         } else if response.hovered() {
                             Stroke::new(1.0, theme::dim())
@@ -1337,7 +1402,7 @@ impl CetakinApp {
                             border,
                             StrokeKind::Inside,
                         );
-                        if active {
+                        if selected {
                             let badge = egui::Rect::from_min_size(
                                 rect.right_top() + Vec2::new(-20.0, 4.0),
                                 Vec2::splat(15.0),
@@ -1351,6 +1416,12 @@ impl CetakinApp {
                                 theme::on_accent(),
                                 1.6,
                             );
+                        }
+                        if active {
+                            let dot = rect.left_top() + Vec2::new(8.0, 8.0);
+                            ui.painter().circle_filled(dot, 3.5, theme::accent());
+                            ui.painter()
+                                .circle_stroke(dot, 3.5, Stroke::new(1.0, Color32::WHITE));
                         }
                         if *rotation != 0 {
                             let badge = egui::Rect::from_min_size(
@@ -1399,7 +1470,7 @@ impl CetakinApp {
                             }
                         }
                         let mut tooltip = format!(
-                            "{name}\n{w} × {h} px · {}\nKlik untuk memilih · klik kanan untuk menghapus",
+                            "{name}\n{w} × {h} px · {}\nKlik untuk memilih · Ctrl/Shift+klik untuk pilih banyak · klik kanan untuk menghapus",
                             crate::image_utils::format_bytes(*bytes)
                         );
                         if *rotation != 0 {
@@ -1415,7 +1486,13 @@ impl CetakinApp {
                         }
                         let response = response.on_hover_text(tooltip);
                         if response.clicked() {
-                            select = Some(i);
+                            if modifiers.shift {
+                                extend = Some(i);
+                            } else if modifiers.command {
+                                toggle = Some(i);
+                            } else {
+                                select = Some(i);
+                            }
                         }
                         if response.secondary_clicked() {
                             remove = Some(i);
@@ -1445,7 +1522,21 @@ impl CetakinApp {
             });
 
         if let Some(i) = select {
-            self.active_photo = i;
+            self.select_only_photo(i);
+            if self.settings.mode == SheetMode::Auto {
+                let capacity = layout.cells.len().max(1);
+                self.preview_page = self.auto_first_piece(i) / capacity;
+            }
+        }
+        if let Some(i) = toggle {
+            self.toggle_photo_selection(i);
+            if self.settings.mode == SheetMode::Auto {
+                let capacity = layout.cells.len().max(1);
+                self.preview_page = self.auto_first_piece(i) / capacity;
+            }
+        }
+        if let Some(i) = extend {
+            self.extend_photo_selection(i);
             if self.settings.mode == SheetMode::Auto {
                 let capacity = layout.cells.len().max(1);
                 self.preview_page = self.auto_first_piece(i) / capacity;
