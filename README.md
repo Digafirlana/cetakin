@@ -122,11 +122,11 @@ Sebelum menjalankan file rilis, kamu bisa mencocokkan checksum SHA-256 berikut:
 
 - **Windows** (`cetakin-v0.1.1-windows-x64.exe`):
   ```text
-  2f9fda3e36ee6a5fd8b83b7221af7ff666445c0b641624be3ef1612e44a223a3
+  b04c9ccef233724123731c51ee44e063ff33b2a27ed3810a6d6727f17c050956
   ```
 - **Linux** (`cetakin-v0.1.1-linux-x64.tar.gz`):
   ```text
-  33539f2f71dab9003e8432e60a399065e9c2074e454052220016f7bc035f1a4b
+  3157260b5fb3366748d09ecf4dc2218a4660ea9c25fb4eae858067b8a6e3b674
   ```
 
 Cek cepat lewat terminal:
@@ -173,6 +173,23 @@ Binary hasil build:
 
 - Linux: `target/release/cetakin`
 - Windows: `target\release\cetakin.exe`
+
+### Paket rilis
+
+Setelah kedua build selesai, susun artefak `.exe` dan `.tar.gz` beserta checksum:
+
+```bash
+cargo build --release
+cargo build --release --target x86_64-pc-windows-gnu
+./packaging/package.sh
+```
+
+Hasilnya ada di `dist/`:
+
+- `cetakin-v0.1.1-windows-x64.exe` (+ `.sha256`)
+- `cetakin-v0.1.1-linux-x64.tar.gz` (+ `.sha256`)
+
+Arsip Linux berisi binary, `install.sh`, `cetakin.desktop`, dan ikon hicolor.
 
 Untuk build yang lebih cepat di laptop/PC ringan:
 
@@ -251,6 +268,10 @@ src/
   ui_scan.rs      Tab Pemindai Dokumen
   ui_convert.rs   Tab Konversi
   ui_tools.rs     Tab Alat & Pengaturan
+packaging/
+  install.sh      Pemasang Linux (binary, ikon, .desktop)
+  cetakin.desktop Entri menu aplikasi Linux
+  package.sh      Pembuat artefak rilis di dist/
 ```
 
 ---

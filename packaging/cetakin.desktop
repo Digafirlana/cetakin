@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=cetakin.
+GenericName=Cetak Foto & Konversi Dokumen
+Comment=Aplikasi digital printing untuk menyusun pas foto, polaroid, dan konversi dokumen
+Exec=cetakin
+Icon=cetakin
+Terminal=false
+Categories=Graphics;Office;Utility;
+Keywords=cetak;foto;polaroid;pdf;konversi;print;photo;
+StartupNotify=true
+StartupWMClass=cetakin
