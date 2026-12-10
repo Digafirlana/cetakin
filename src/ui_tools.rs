@@ -596,6 +596,9 @@ impl CetakinApp {
                     if theme::secondary_button(ui, "Deteksi Ulang").clicked() {
                         self.refresh_tools();
                     }
+                    if theme::secondary_button(ui, "Panduan Install").clicked() {
+                        self.tab = crate::app::Tab::Settings;
+                    }
                 });
             });
             ui.add_space(9.0);
@@ -708,6 +711,8 @@ impl CetakinApp {
                     });
                 });
                 ui.add_space(12.0);
+                self.install_guide_card(ui);
+                ui.add_space(12.0);
                 self.help_card(ui);
                 ui.add_space(8.0);
             });
@@ -720,8 +725,8 @@ impl CetakinApp {
             ui.add_space(5.0);
             ui.label(
                 RichText::new(
-                    "Hanya dua mode: terang dan gelap. Keduanya memakai gaya \
-                     macOS Tahoe dengan aksen biru sistem.",
+                    "Hanya dua mode: terang dan gelap. Keduanya memakai palet \
+                     website cetakin dengan aksen biru pulse.",
                 )
                 .size(11.0)
                 .color(theme::muted()),
@@ -1037,52 +1042,143 @@ impl CetakinApp {
         });
     }
 
-    fn help_card(&mut self, ui: &mut egui::Ui) {
+    fn install_guide_card(&mut self, ui: &mut egui::Ui) {
+        let mut os_tab = install_os_state(ui);
+        let mut copied: Option<(&'static str, &'static str)> = None;
+
         theme::card().show(ui, |ui| {
-            card_title(ui, theme::Icon::Warning, "Panduan Dependensi");
-            ui.add_space(9.0);
-            ui.horizontal_wrapped(|ui| {
-                theme::badge(ui, "Wajib: tidak ada tambahan", theme::accent());
-                theme::badge(ui, "Opsional: LibreOffice", theme::blue());
-                theme::badge(ui, "Opsional: Poppler", theme::blue());
-                theme::badge(ui, "Opsional: ImageMagick", theme::blue());
+            ui.horizontal(|ui| {
+                card_title(ui, theme::Icon::Download, "Panduan Install");
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if theme::secondary_button(ui, "Buka di Web").clicked() {
+                        let _ = open::that("https://cetakindong.vercel.app/#install");
+                    }
+                    theme::segmented(ui, &mut os_tab, &["Windows", "Linux"]);
+                });
             });
-            ui.add_space(8.0);
-            ui.label(
-                RichText::new("Linux (Debian/Ubuntu)")
-                    .size(12.0)
-                    .strong()
-                    .color(theme::text()),
-            );
-            ui.label(
-                RichText::new(
-                    "sudo apt install libgtk-3-dev poppler-utils libreoffice imagemagick",
-                )
-                .size(10.5)
-                .color(theme::muted())
-                .monospace(),
-            );
+            store_install_os_state(ui, os_tab);
+
             ui.add_space(6.0);
             ui.label(
-                RichText::new("Windows")
-                    .size(12.0)
-                    .strong()
-                    .color(theme::text()),
-            );
-            ui.label(
                 RichText::new(
-                    "Pasang LibreOffice, Poppler for Windows, dan ImageMagick agar konversi memakai mesin asli. Tanpa itu, Cetakin memakai renderer bawaan.",
+                    "Langkah instalasi aplikasi dan komponen pendukung opsional sesuai sistem operasi.",
                 )
-                .size(10.5)
+                .size(11.0)
                 .color(theme::muted()),
             );
+            ui.add_space(10.0);
+
+            if os_tab == 0 {
+                ui.horizontal_wrapped(|ui| {
+                    theme::badge(ui, "Windows 10 / 11 · 64-bit", theme::accent());
+                    theme::badge(ui, "Mode portable · tanpa installer", theme::green());
+                });
+                ui.add_space(10.0);
+                install_step(
+                    ui,
+                    1,
+                    "Unduh file rilis Windows",
+                    "Unduh cetakin-v0.1.1-windows-x64.exe dari website cetakindong.vercel.app atau GitHub Releases.",
+                );
+                install_step(
+                    ui,
+                    2,
+                    "Jalankan aplikasi",
+                    "Buka file .exe tersebut. Jika muncul Windows SmartScreen, klik More info lalu pilih Run anyway.",
+                );
+                install_step(
+                    ui,
+                    3,
+                    "Langsung pakai",
+                    "Tidak butuh akun, Rust, atau proses instalasi. File .exe bisa dipindahkan ke folder mana saja.",
+                );
+
+                ui.add_space(8.0);
+                theme::separator(ui);
+                ui.add_space(8.0);
+                ui.label(
+                    RichText::new("KOMPONEN PENDUKUNG OPSIONAL (WINDOWS)")
+                        .size(9.5)
+                        .strong()
+                        .color(theme::dim()),
+                );
+                ui.add_space(4.0);
+                ui.label(
+                    RichText::new(
+                        "Pasang LibreOffice (Word → PDF layout asli), Poppler for Windows (pdftoppm/pdftotext), dan ImageMagick, lalu pastikan foldernya masuk ke PATH. Tanpa itu, Cetakin tetap berjalan dengan renderer bawaan.",
+                    )
+                    .size(10.5)
+                    .color(theme::muted()),
+                );
+                ui.add_space(6.0);
+                if let Some(cmd) = code_box(
+                    ui,
+                    "winget install TheDocumentFoundation.LibreOffice",
+                ) {
+                    copied = Some(("Perintah winget disalin", cmd));
+                }
+            } else {
+                ui.horizontal_wrapped(|ui| {
+                    theme::badge(ui, "Linux x86_64 · GTK 3", theme::accent());
+                    theme::badge(ui, "Menu aplikasi + portable", theme::green());
+                });
+                ui.add_space(10.0);
+                install_step(
+                    ui,
+                    1,
+                    "Unduh arsip Linux",
+                    "Unduh cetakin-v0.1.1-linux-x64.tar.gz dari website cetakindong.vercel.app atau GitHub Releases.",
+                );
+                install_step(
+                    ui,
+                    2,
+                    "Ekstrak dan pasang ke menu aplikasi",
+                    "Jalankan perintah di bawah di terminal (atau jalankan ./cetakin langsung untuk mode portable):",
+                );
+                ui.add_space(2.0);
+                if let Some(cmd) = code_box(
+                    ui,
+                    "tar -xzf cetakin-v0.1.1-linux-x64.tar.gz && cd cetakin && ./install.sh",
+                ) {
+                    copied = Some(("Perintah install Linux disalin", cmd));
+                }
+                ui.add_space(6.0);
+                install_step(
+                    ui,
+                    3,
+                    "Pastikan GTK 3 tersedia",
+                    "Umumnya GTK 3 sudah terpasang. Jika dialog file belum muncul di Debian/Ubuntu, pasang libgtk-3-0.",
+                );
+
+                ui.add_space(8.0);
+                theme::separator(ui);
+                ui.add_space(8.0);
+                ui.label(
+                    RichText::new("DEPENDENSI & KOMPONEN OPSIONAL (DEBIAN / UBUNTU)")
+                        .size(9.5)
+                        .strong()
+                        .color(theme::dim()),
+                );
+                ui.add_space(4.0);
+                if let Some(cmd) = code_box(
+                    ui,
+                    "sudo apt install libgtk-3-0 poppler-utils libreoffice imagemagick cups-client",
+                ) {
+                    copied = Some(("Perintah apt disalin", cmd));
+                }
+            }
+        });
+
+        if let Some((title, cmd)) = copied {
+            ui.ctx().copy_text(cmd.to_string());
+            self.toast_info(title, cmd);
+        }
+    }
+
+    fn help_card(&mut self, ui: &mut egui::Ui) {
+        theme::card().show(ui, |ui| {
+            card_title(ui, theme::Icon::Tools, "Pintasan Keyboard");
             ui.add_space(9.0);
-            ui.label(
-                RichText::new("SHORTCUT")
-                    .size(9.5)
-                    .strong()
-                    .color(theme::dim()),
-            );
             for (keys, action) in [
                 ("Ctrl + O", "Impor foto"),
                 ("Ctrl + S", "Simpan PDF"),
@@ -1112,6 +1208,76 @@ impl CetakinApp {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+fn install_os_state(ui: &mut egui::Ui) -> usize {
+    let default = usize::from(!cfg!(windows));
+    ui.data(|d| d.get_temp::<usize>(egui::Id::unique("cetakin-install-os")))
+        .map(|v| v.min(1))
+        .unwrap_or(default)
+}
+
+fn store_install_os_state(ui: &mut egui::Ui, os: usize) {
+    ui.data_mut(|d| {
+        d.insert_temp(egui::Id::unique("cetakin-install-os"), os.min(1));
+    });
+}
+
+fn install_step(ui: &mut egui::Ui, num: usize, title: &str, desc: &str) {
+    ui.horizontal_top(|ui| {
+        let (rect, _) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::hover());
+        ui.painter()
+            .circle_filled(rect.center(), 10.5, theme::accent());
+        ui.painter().text(
+            rect.center(),
+            Align2::CENTER_CENTER,
+            num.to_string(),
+            FontId::proportional(11.0),
+            theme::on_accent(),
+        );
+        ui.add_space(6.0);
+        ui.vertical(|ui| {
+            ui.label(RichText::new(title).size(12.0).strong().color(theme::text()));
+            ui.label(RichText::new(desc).size(10.5).color(theme::muted()));
+        });
+    });
+    ui.add_space(6.0);
+}
+
+fn code_box<'a>(ui: &mut egui::Ui, cmd: &'a str) -> Option<&'a str> {
+    let mut copied = None;
+    egui::Frame::new()
+        .fill(theme::input())
+        .corner_radius(CornerRadius::same(10))
+        .stroke(Stroke::new(1.0, theme::border()))
+        .inner_margin(Margin::symmetric(12, 8))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new(cmd)
+                        .size(11.0)
+                        .monospace()
+                        .color(theme::text()),
+                );
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                RichText::new("Salin").size(10.5).color(theme::accent()),
+                            )
+                            .fill(theme::card_fill())
+                            .stroke(Stroke::new(1.0, theme::border_deep()))
+                            .corner_radius(CornerRadius::same(8))
+                            .min_size(Vec2::new(48.0, 24.0)),
+                        )
+                        .clicked()
+                    {
+                        copied = Some(cmd);
+                    }
+                });
+            });
+        });
+    copied
+}
 
 fn capacity_state(ui: &mut egui::Ui) -> (usize, usize) {
     ui.data(|d| d.get_temp::<(usize, usize)>(egui::Id::unique("cetakin-capacity-state")))

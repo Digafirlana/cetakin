@@ -56,7 +56,7 @@ impl Tab {
             Tab::Scan => "Foto miring jadi scan rapi  koreksi perspektif & putihkan kertas.",
             Tab::Convert => "PDF, Word, dan gambar",
             Tab::Tools => "Cek kualitas foto, kapasitas kertas, dan printer.",
-            Tab::Settings => "Preferensi studio, dependensi, dan informasi aplikasi.",
+            Tab::Settings => "Preferensi studio, panduan install, dependensi, dan informasi aplikasi.",
         }
     }
 }
@@ -118,7 +118,7 @@ impl CetakinApp {
             ),
         };
 
-        // Terapkan mode tampilan pilihan pengguna (Tahoe terang/gelap).
+        // Terapkan mode tampilan pilihan pengguna (Cetakin terang/gelap).
         theme::set_flavor(flavor);
         theme::apply(&cc.egui_ctx);
 

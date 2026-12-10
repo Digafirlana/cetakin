@@ -83,8 +83,11 @@ impl CetakinApp {
         let available_h = ui.available_height();
         egui::Frame::new()
             .fill(theme::sidebar())
-            .corner_radius(CornerRadius::same(24))
-            .stroke(Stroke::new(1.0, theme::border_soft()))
+            .corner_radius(CornerRadius::same(20))
+            .stroke(Stroke::new(
+                if theme::is_dark() { 1.0 } else { 1.5 },
+                theme::border(),
+            ))
             .shadow(egui::epaint::Shadow {
                 offset: [0, 12],
                 blur: 32,
@@ -332,18 +335,6 @@ impl CetakinApp {
                 );
             });
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                // Avatar studio kecil di ujung kanan.
-                let (rect, _) = ui.allocate_exact_size(Vec2::splat(34.0), Sense::hover());
-                ui.painter()
-                    .rect_filled(rect, CornerRadius::same(10), theme::accent_soft());
-                ui.painter().text(
-                    rect.center(),
-                    Align2::CENTER_CENTER,
-                    self.initials(),
-                    FontId::proportional(11.5),
-                    theme::accent(),
-                );
-                ui.add_space(6.0);
                 match self.tab {
                     Tab::Home | Tab::History => {}
                     Tab::Sheet => {

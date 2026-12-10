@@ -73,9 +73,9 @@ Dibuat dengan **Rust + eframe/egui** (renderer glow/OpenGL). Berjalan di **Windo
 - **Status komponen pendukung** (LibreOffice, Poppler, MuPDF, ImageMagick, CUPS).
 
 ### 6. Antarmuka
-- **Dashboard modern**: latar lavender bergradasi, sidebar kartu melayang, banner sambutan,
+- **Dashboard modern**: latar putih dengan gradasi biru muda, sidebar kartu melayang, banner sambutan,
   kartu statistik, dan permukaan putih membulat dengan bayangan lembut.
-- **Dua mode tampilan**: Terang dan Gelap bergaya macOS Tahoe, aksen biru sistem —
+- **Dua mode tampilan**: Terang dan Gelap mengikuti palet website cetakin (biru pulse) —
   pilih langsung di tab **Pengaturan → Mode Tampilan**. Pilihan tersimpan bersama
   preferensi dan langsung diterapkan tanpa perlu restart.
 - **Dynamic Island** di tengah atas: progress job serta toast sukses/error/info.
@@ -85,7 +85,7 @@ Dibuat dengan **Rust + eframe/egui** (renderer glow/OpenGL). Berjalan di **Windo
 - Animasi buka/tutup halus tanpa dependency tambahan.
 
 ### 7. Pengaturan
-- **Mode tampilan** Terang / Gelap (gaya macOS Tahoe).
+- **Mode tampilan** Terang / Gelap (palet website cetakin).
 - Nama studio dan footer.
 - Bawaan kertas, orientasi, ukuran foto, margin, DPI, auto-center, batch.
 - Bawaan polaroid: preset bingkai, warna, teks, margin, dan DPI.
@@ -94,7 +94,48 @@ Dibuat dengan **Rust + eframe/egui** (renderer glow/OpenGL). Berjalan di **Windo
 
 ---
 
-## Persyaratan
+## Panduan Install
+
+Pilih cara termudah sesuai sistem operasimu — tidak perlu build dari source.
+
+### Windows (Windows 10 / 11 · 64-bit)
+
+1. Unduh file `cetakin-v0.1.1-windows-x64.exe` dari [GitHub Releases](https://github.com/Digafirlana/cetakin/releases) atau melalui [cetakindong.vercel.app](https://cetakindong.vercel.app/#install).
+2. Jalankan file `.exe` yang sudah diunduh. Jika muncul peringatan **Windows SmartScreen**, klik **More info** lalu pilih **Run anyway**.
+3. Langsung pakai — aplikasi bersifat *portable* tanpa proses instalasi tambahan dan bisa dipindahkan ke folder mana saja. Tidak butuh akun, Rust, atau dependensi lain.
+
+### Linux (x86_64 · GTK 3)
+
+1. Unduh arsip `cetakin-v0.1.1-linux-x64.tar.gz` dari [GitHub Releases](https://github.com/Digafirlana/cetakin/releases) atau melalui [cetakindong.vercel.app](https://cetakindong.vercel.app/#install).
+2. Ekstrak arsip dan jalankan script instalasi di terminal:
+   ```bash
+   tar -xzf cetakin-v0.1.1-linux-x64.tar.gz
+   cd cetakin
+   ./install.sh
+   ```
+3. Setelah terpasang, buka **cetakin** dari menu aplikasi. Untuk mode *portable* tanpa install, jalankan `./cetakin` langsung dari folder hasil ekstrak.
+4. Pastikan GTK 3 tersedia di sistem (umumnya sudah terpasang; di Debian/Ubuntu jalankan `sudo apt install libgtk-3-0`). Untuk cetak langsung diperlukan CUPS (`lp`), dan LibreOffice bersifat opsional untuk konversi Word.
+
+### Verifikasi Unduhan (SHA-256)
+
+Sebelum menjalankan file rilis, kamu bisa mencocokkan checksum SHA-256 berikut:
+
+- **Windows** (`cetakin-v0.1.1-windows-x64.exe`):
+  ```text
+  2f9fda3e36ee6a5fd8b83b7221af7ff666445c0b641624be3ef1612e44a223a3
+  ```
+- **Linux** (`cetakin-v0.1.1-linux-x64.tar.gz`):
+  ```text
+  33539f2f71dab9003e8432e60a399065e9c2074e454052220016f7bc035f1a4b
+  ```
+
+Cek cepat lewat terminal:
+- Linux: `sha256sum cetakin-v0.1.1-linux-x64.tar.gz`
+- Windows (PowerShell): `Get-FileHash .\cetakin-v0.1.1-windows-x64.exe -Algorithm SHA256`
+
+---
+
+## Persyaratan (Build dari Source)
 
 ### Linux (Debian/Ubuntu)
 ```bash
@@ -203,7 +244,7 @@ src/
   convert.rs      Konversi gambar/PDF/Word, printer, deteksi tool
   docx.rs         Penulis & pembaca DOCX
   scan.rs         Deteksi tepi, koreksi perspektif, pemutihan dokumen
-  theme.rs        Palet Tahoe terang/gelap, kartu, tombol, ikon garis
+  theme.rs        Palet terang/gelap selaras website cetakin, kartu, tombol, ikon garis
   ui_sheet.rs     Tab Cetak Foto
   ui_polaroid.rs  Tab Cetak Polaroid
   ui_history.rs   Tab Riwayat

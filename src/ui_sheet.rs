@@ -1087,14 +1087,14 @@ impl CetakinApp {
                 Align2::CENTER_CENTER,
                 "Impor foto untuk mulai",
                 FontId::proportional(14.0),
-                Color32::from_rgb(0x24, 0x1f, 0x36),
+                Color32::from_rgb(0x0b, 0x15, 0x33),
             );
             painter.text(
                 box_rect.center() + Vec2::new(0.0, 10.0),
                 Align2::CENTER_CENTER,
                 "atau jatuhkan file ke jendela ini",
                 FontId::proportional(11.0),
-                Color32::from_rgb(0x6b, 0x64, 0x86),
+                Color32::from_rgb(0x46, 0x53, 0x6e),
             );
         }
     }

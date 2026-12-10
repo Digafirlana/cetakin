@@ -17,7 +17,7 @@ pub struct Prefs {
     pub polaroid: PolaroidSettings,
     pub studio: String,
     pub last_dir: Option<PathBuf>,
-    /// Mode tampilan yang dipakai (Tahoe Terang / Tahoe Gelap).
+    /// Mode tampilan yang dipakai (Cetakin Terang / Cetakin Gelap).
     pub theme: Flavor,
 }
 

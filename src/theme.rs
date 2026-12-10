@@ -8,12 +8,15 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 // Palet tema
 // ---------------------------------------------------------------------------
 //
-// Aplikasi hanya menyediakan dua mode tampilan, keduanya bergaya macOS Tahoe:
-//   • Tahoe Terang — latar putih/abu lembut, aksen biru sistem
-//   • Tahoe Gelap  — latar arang pekat, aksen biru sistem (bawaan)
+// Aplikasi hanya menyediakan dua mode tampilan, disamakan dengan palet
+// website resmi cetakin (cetakindong.vercel.app):
+//   • Tahoe Terang — kertas putih, biru "pulse" #2563eb
+//   • Tahoe Gelap  — arang #1e1e1e, biru "pulse" #0a84ff (bawaan)
 //
-// Semua warna permukaan sengaja opak (bukan transparan) agar tidak ada
-// artefak blending saat tema berganti.
+// Token warna diambil langsung dari CSS situs (--paper, --dawn, --pulse,
+// --ink, --hush, --drift, --mist, dst.) agar aplikasi dan web terasa satu
+// identitas. Semua warna permukaan sengaja opak (bukan transparan) agar tidak
+// ada artefak blending saat tema berganti.
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -39,8 +42,8 @@ impl Flavor {
 
     pub fn label(self) -> &'static str {
         match self {
-            Flavor::TahoeLight => "Tahoe Terang",
-            Flavor::TahoeDark => "Tahoe Gelap",
+            Flavor::TahoeLight => "Cetakin Terang",
+            Flavor::TahoeDark => "Cetakin Gelap",
         }
     }
 
@@ -53,7 +56,7 @@ impl Flavor {
 
     pub fn tagline(self) -> &'static str {
         match self {
-            Flavor::TahoeLight => "Putih bersih",
+            Flavor::TahoeLight => "Kertas putih",
             Flavor::TahoeDark => "Arang pekat",
         }
     }
@@ -124,12 +127,14 @@ pub struct Palette {
     pub input: Color32,
     pub canvas: Color32,
     pub border: Color32,
+    pub border_deep: Color32,
     pub border_soft: Color32,
     pub shadow: Color32,
     pub text: Color32,
     pub muted: Color32,
     pub dim: Color32,
     pub accent: Color32,
+    pub accent_deep: Color32,
     pub accent_soft: Color32,
     pub on_accent: Color32,
     pub yellow: Color32,
@@ -144,28 +149,33 @@ pub struct Palette {
     pub island_text: Color32,
     pub island_muted: Color32,
     pub island_dim: Color32,
+    pub island_accent: Color32,
     pub island_field: Color32,
 }
 
 const TAHOE_DARK: Palette = Palette {
     dark: true,
-    bg: rgb(0x1c1c1e),
-    bg_top: rgb(0x242427),
-    bg_bottom: rgb(0x141416),
+    // --paper / --dawn / --reverse dari tema gelap website.
+    bg: rgb(0x1e1e1e),
+    bg_top: rgb(0x252526),
+    bg_bottom: rgb(0x171718),
     glow: rgb(0x0a84ff),
-    sidebar: rgb(0x232326),
+    sidebar: rgb(0x252526),
     card: rgb(0x2c2c2e),
     card_hover: rgb(0x3a3a3c),
-    input: rgb(0x1a1a1c),
-    canvas: rgb(0x141416),
-    border: tint(255, 255, 255, 30),
-    border_soft: tint(255, 255, 255, 16),
-    shadow: Color32::from_black_alpha(110),
+    input: rgb(0x252526),
+    canvas: rgb(0x171718),
+    // --hush / --hush-deep.
+    border: rgb(0x38383a),
+    border_deep: rgb(0x48484a),
+    border_soft: tint(255, 255, 255, 22),
+    shadow: Color32::from_black_alpha(130),
     text: rgb(0xf5f5f7),
-    muted: rgb(0xaeaeb2),
+    muted: rgb(0xb0b0b6),
     dim: rgb(0x8e8e93),
     accent: rgb(0x0a84ff),
-    accent_soft: tint(10, 132, 255, 46),
+    accent_deep: rgb(0x0060df),
+    accent_soft: rgb(0x1b2d40),
     on_accent: rgb(0xffffff),
     yellow: rgb(0xffd60a),
     orange: rgb(0xff9f0a),
@@ -174,49 +184,55 @@ const TAHOE_DARK: Palette = Palette {
     green: rgb(0x30d158),
     nav_active_bg: rgb(0x0a84ff),
     nav_active_fg: rgb(0xffffff),
-    island: rgb(0x0b0b0d),
-    island_border: tint(255, 255, 255, 36),
+    // Di website, island/pill gelap memakai permukaan #2c2c2e saat mode gelap.
+    island: rgb(0x2c2c2e),
+    island_border: rgb(0x38383a),
     island_text: rgb(0xf5f5f7),
-    island_muted: rgb(0xaeaeb2),
+    island_muted: rgb(0xb0b0b6),
     island_dim: rgb(0x8e8e93),
-    island_field: rgb(0x2c2c2e),
+    island_accent: rgb(0x0a84ff),
+    island_field: rgb(0x1e1e1e),
 };
 
-// Mode terang dibuat "kertas lembut", bukan putih murni: permukaan kartu dan
-// panel ditahan di kisaran abu hangat agar tidak menyilaukan saat dipakai lama.
+// Mode terang mengikuti "kertas" website: latar putih bersih, panel biru muda
+// (--dawn), dan aksen --pulse #2563eb dengan garis --hush / --hush-deep.
 const TAHOE_LIGHT: Palette = Palette {
     dark: false,
-    bg: rgb(0xe8e8ec),
-    bg_top: rgb(0xefeff2),
-    bg_bottom: rgb(0xdcdce2),
-    glow: rgb(0x007aff),
-    sidebar: rgb(0xf3f3f6),
-    card: rgb(0xf7f7fa),
-    card_hover: rgb(0xeaeaf0),
-    input: rgb(0xe9e9ee),
-    canvas: rgb(0xd7d7de),
-    border: tint(0, 0, 0, 34),
-    border_soft: tint(0, 0, 0, 20),
-    shadow: Color32::from_black_alpha(36),
-    text: rgb(0x1c1c1e),
-    muted: rgb(0x5f5f66),
-    dim: rgb(0x77777e),
-    accent: rgb(0x007aff),
-    accent_soft: tint(0, 122, 255, 30),
+    bg: rgb(0xffffff),
+    bg_top: rgb(0xffffff),
+    bg_bottom: rgb(0xf1f6ff),
+    glow: rgb(0x2563eb),
+    sidebar: rgb(0xffffff),
+    card: rgb(0xffffff),
+    card_hover: rgb(0xf1f6ff),
+    input: rgb(0xf1f6ff),
+    canvas: rgb(0xeef3fb),
+    border: rgb(0xdbe4f7),
+    border_deep: rgb(0xb6c6e7),
+    border_soft: rgb(0xe8eefb),
+    shadow: Color32::from_black_alpha(38),
+    text: rgb(0x0b1533),
+    muted: rgb(0x46536e),
+    dim: rgb(0x8b97ad),
+    accent: rgb(0x2563eb),
+    accent_deep: rgb(0x1c3fa8),
+    accent_soft: rgb(0xeaf1ff),
     on_accent: rgb(0xffffff),
-    yellow: rgb(0xd9a400),
-    orange: rgb(0xf08c00),
-    red: rgb(0xff3b30),
-    blue: rgb(0x007aff),
-    green: rgb(0x2a9d4a),
-    nav_active_bg: rgb(0x007aff),
+    yellow: rgb(0xca8a04),
+    orange: rgb(0xea580c),
+    red: rgb(0xdc2626),
+    blue: rgb(0x2563eb),
+    green: rgb(0x16a34a),
+    nav_active_bg: rgb(0x2563eb),
     nav_active_fg: rgb(0xffffff),
-    island: rgb(0xf5f5f8),
-    island_border: tint(0, 0, 0, 28),
-    island_text: rgb(0x1c1c1e),
-    island_muted: rgb(0x5f5f66),
-    island_dim: rgb(0x77777e),
-    island_field: rgb(0xe9e9ee),
+    // Pill island di website selalu gelap (--void) walau temanya terang.
+    island: rgb(0x0b1533),
+    island_border: tint(255, 255, 255, 34),
+    island_text: rgb(0xffffff),
+    island_muted: rgb(0xb6c6e7),
+    island_dim: rgb(0x8b97ad),
+    island_accent: rgb(0x60a5fa),
+    island_field: rgb(0x1b2d40),
 };
 
 fn palette_for(f: Flavor) -> Palette {
@@ -277,6 +293,10 @@ pub fn border() -> Color32 {
     palette().border
 }
 
+pub fn border_deep() -> Color32 {
+    palette().border_deep
+}
+
 pub fn border_soft() -> Color32 {
     palette().border_soft
 }
@@ -301,6 +321,10 @@ pub fn dim() -> Color32 {
 // ── Aksen & warna semantik ─────────────────────────────────────────────────
 pub fn accent() -> Color32 {
     palette().accent
+}
+
+pub fn accent_deep() -> Color32 {
+    palette().accent_deep
 }
 
 pub fn accent_soft() -> Color32 {
@@ -352,7 +376,7 @@ pub fn island_dim() -> Color32 {
     palette().island_dim
 }
 pub fn island_accent() -> Color32 {
-    palette().accent
+    palette().island_accent
 }
 pub fn island_field() -> Color32 {
     palette().island_field
@@ -478,11 +502,7 @@ pub fn apply(ctx: &egui::Context) {
         style.visuals.widgets.noninteractive.corner_radius = CornerRadius::same(10);
 
         // Widget: inactive (tombol diam, input kosong)
-        style.visuals.widgets.inactive.bg_fill = if p.dark {
-            Color32::from_rgba_unmultiplied(255, 255, 255, 14)
-        } else {
-            p.card
-        };
+        style.visuals.widgets.inactive.bg_fill = p.card;
         style.visuals.widgets.inactive.weak_bg_fill = if p.dark {
             Color32::from_rgba_unmultiplied(255, 255, 255, 8)
         } else {
@@ -495,7 +515,7 @@ pub fn apply(ctx: &egui::Context) {
         // Widget: hovered
         style.visuals.widgets.hovered.bg_fill = p.card_hover;
         style.visuals.widgets.hovered.weak_bg_fill = style.visuals.widgets.hovered.bg_fill;
-        style.visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, p.border);
+        style.visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, p.border_deep);
         style.visuals.widgets.hovered.fg_stroke = Stroke::new(1.0, p.text);
         style.visuals.widgets.hovered.corner_radius = CornerRadius::same(10);
         style.visuals.widgets.hovered.expansion = 0.0;
@@ -561,39 +581,39 @@ pub fn apply(ctx: &egui::Context) {
 // Komponen UI
 // ---------------------------------------------------------------------------
 
-/// Kartu utama: permukaan terang, sudut membulat, bayangan lembut.
+/// Kartu utama: permukaan tema, sudut membulat (--radius-card: 16px), bayangan lembut.
 pub fn card() -> egui::Frame {
     egui::Frame::new()
         .fill(card_fill())
-        .corner_radius(CornerRadius::same(20))
-        .stroke(Stroke::new(1.0, border_soft()))
+        .corner_radius(CornerRadius::same(16))
+        .stroke(Stroke::new(if is_dark() { 1.0 } else { 1.5 }, border()))
         .shadow(egui::epaint::Shadow {
-            offset: [0, 8],
-            blur: 24,
+            offset: [0, 6],
+            blur: 20,
             spread: 0,
             color: shadow(),
         })
         .inner_margin(Margin::same(18))
 }
 
-/// Tombol utama — pill aksen tema.
+/// Tombol utama — pill aksen tema (--pulse dengan border --pulse-deep).
 pub fn primary_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
     ui.add(
         egui::Button::new(RichText::new(label).size(13.0).strong().color(on_accent()))
             .fill(accent())
-            .stroke(Stroke::new(1.0, alpha(accent(), 160)))
-            .corner_radius(CornerRadius::same(10))
+            .stroke(Stroke::new(1.25, accent_deep()))
+            .corner_radius(CornerRadius::same(12))
             .min_size(Vec2::new(0.0, 34.0)),
     )
 }
 
-/// Tombol sekunder — permukaan kartu dengan garis tepi.
+/// Tombol sekunder — permukaan kartu dengan garis tepi --hush-deep.
 pub fn secondary_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
     ui.add(
         egui::Button::new(RichText::new(label).size(13.0).color(text()))
             .fill(card_fill())
-            .stroke(Stroke::new(1.0, border()))
-            .corner_radius(CornerRadius::same(10))
+            .stroke(Stroke::new(1.0, border_deep()))
+            .corner_radius(CornerRadius::same(12))
             .min_size(Vec2::new(0.0, 34.0)),
     )
 }
@@ -604,7 +624,7 @@ pub fn danger_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
         egui::Button::new(RichText::new(label).size(13.0).color(Color32::WHITE))
             .fill(alpha(red(), 205))
             .stroke(Stroke::new(1.0, alpha(red(), 150)))
-            .corner_radius(CornerRadius::same(10))
+            .corner_radius(CornerRadius::same(12))
             .min_size(Vec2::new(0.0, 34.0)),
     )
 }
@@ -732,6 +752,7 @@ pub enum Icon {
     Check,
     Up,
     Down,
+    #[allow(dead_code)]
     Warning,
     Page,
     Close,
@@ -980,10 +1001,15 @@ mod tests {
                 ("card", p.card),
                 ("input", p.input),
                 ("canvas", p.canvas),
+                ("border", p.border),
+                ("border_deep", p.border_deep),
                 ("text", p.text),
                 ("muted", p.muted),
+                ("accent", p.accent),
+                ("accent_deep", p.accent_deep),
                 ("island", p.island),
                 ("island_text", p.island_text),
+                ("island_accent", p.island_accent),
             ] {
                 assert_eq!(color.a(), 255, "{name} harus opak pada {flavor:?}");
             }
